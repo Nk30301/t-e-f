@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "exported_at": "2026-12-13T15:40:54.685030Z",
+  "exported_at": "2026-12-13T16:12:30.280959Z",
   "sucursal": {
     "nombre": "Time for Events",
     "direccion": "Calle 123",
@@ -35,14 +35,14 @@
           "nombre": "Café Simple",
           "descripcion": "",
           "precio": 500.0,
-          "imagen": ""
+          "imagen": "632a752ec7bf44e6a8716454af80605a.jpeg"
         },
         {
           "id": 2,
           "nombre": "Café Doble",
           "descripcion": "",
           "precio": 700.0,
-          "imagen": ""
+          "imagen": "e3624b3d64234f6f9effaaa5ec0e8d8b.jpeg"
         },
         {
           "id": 3,
@@ -178,6 +178,8 @@
     }
   ],
   "imagenes": [
-    "afce83ded8cc46b9ac24499d74cb3d7d.png"
+    "afce83ded8cc46b9ac24499d74cb3d7d.png",
+    "632a752ec7bf44e6a8716454af80605a.jpeg",
+    "e3624b3d64234f6f9effaaa5ec0e8d8b.jpeg"
   ]
 }
