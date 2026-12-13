@@ -160,83 +160,15 @@ def download_image_file(filename, dest_path, parent_id=None):
 
 
 def _build_portal_data(app, upload_folder):
-    from app import Sucursal, CategoriaProducto, Producto, agrupar_horarios
-    sucursal = Sucursal.query.first()
-    horarios_agrupados = []
-    if sucursal and sucursal.horarios:
-        try:
-            horarios_agrupados = agrupar_horarios(json.loads(sucursal.horarios))
-        except Exception:
-            horarios_agrupados = []
-
-    categorias = []
-    suc_id = sucursal.id if sucursal else 1
-    cats = CategoriaProducto.query.filter_by(sucursal_id=suc_id, activa=True).order_by(CategoriaProducto.orden).all()
-    for cat in cats:
-        productos = Producto.query.filter_by(categoria_id=cat.id, activo=True).all()
-        categorias.append({
-            "id": cat.id,
-            "nombre": cat.nombre,
-            "productos": [
-                {
-                    "id": p.id,
-                    "nombre": p.nombre,
-                    "descripcion": p.descripcion or "",
-                    "precio": p.precio,
-                    "imagen": p.imagen or "",
-                }
-                for p in productos
-            ],
-        })
-
-    redes = {}
-    if sucursal and sucursal.redes_sociales:
-        try:
-            redes = json.loads(sucursal.redes_sociales)
-        except Exception:
-            redes = {}
-
-    suc_data = None
-    if sucursal:
-        suc_data = {
-            "nombre": sucursal.nombre or "",
-            "direccion": sucursal.direccion or "",
-            "telefono": sucursal.telefono or "",
-            "email": sucursal.email or "",
-            "logo": sucursal.logo or "",
-            "resena": sucursal.resena or "",
-            "horarios": sucursal.horarios or "{}",
-            "horario_apertura": sucursal.horario_apertura or "08:00",
-            "horario_cierre": sucursal.horario_cierre or "22:00",
-            "redes_sociales": redes,
-            "mostrar_facebook": bool(getattr(sucursal, "mostrar_facebook", True)),
-            "mostrar_instagram": bool(getattr(sucursal, "mostrar_instagram", True)),
-            "mostrar_twitter": bool(getattr(sucursal, "mostrar_twitter", True)),
-            "mostrar_email": bool(getattr(sucursal, "mostrar_email", True)),
-        }
-
-    imagenes = []
-    if suc_data and suc_data.get("logo"):
-        imagenes.append(suc_data["logo"])
-    for cat in categorias:
-        for p in cat["productos"]:
-            if p.get("imagen"):
-                imagenes.append(p["imagen"])
-    seen = set()
-    imagenes_unicas = []
-    for img in imagenes:
-        if img and img not in seen:
-            seen.add(img)
-            imagenes_unicas.append(img)
-
-    return {
-        "version": 1,
-        "exported_at": datetime.utcnow().isoformat() + "Z",
-        "sucursal": suc_data,
-        "horarios_agrupados": horarios_agrupados,
-        "menu": categorias,
-        "imagenes": imagenes_unicas,
-    }
+    # Compat: si alguien lo llama con app, delegar a la función del app.
+    # (Evita importar modelos desde portal_sync para no duplicar SQLAlchemy.)
+    try:
+        from app import build_portal_payload
+        with app.app_context():
+            return build_portal_payload()
+    except Exception:
+        # fallback mínimo
+        return {"version": 1, "exported_at": datetime.utcnow().isoformat() + "Z", "sucursal": None, "horarios_agrupados": [], "menu": [], "imagenes": []}
 
 
 def _write_local_json(data, base_dir):
@@ -289,11 +221,17 @@ def _git_push_portal_data(base_dir, imagenes):
     return True
 
 
-def export_portal_data(app, upload_folder):
+def export_portal_data(app, upload_folder, data=None):
     """Exporta carta+sucursal+imagenes. Guarda JSON local, intenta Drive y opcionalmente git push."""
     base_dir = os.path.dirname(os.path.abspath(__file__))
-    with app.app_context():
-        data = _build_portal_data(app, upload_folder)
+    if data is None:
+        # construir datos (compat)
+        with app.app_context():
+            try:
+                from app import build_portal_payload
+                data = build_portal_payload()
+            except Exception:
+                data = _build_portal_data(app, upload_folder)
     # siempre guardar copia local (sirve como respaldo y como fuente para git/portal)
     try:
         _write_local_json(data, base_dir)

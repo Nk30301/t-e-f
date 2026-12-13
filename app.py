@@ -2755,11 +2755,94 @@ _portal_cache_lock = threading.Lock()
 _PORTAL_CACHE_TTL = int(os.environ.get('TFE_PORTAL_CACHE_TTL', '60'))
 
 
+def build_portal_payload():
+    """Construye el payload del portal (carta + sucursal) desde la BD local."""
+    sucursal = Sucursal.query.first()
+    horarios_agrupados = []
+    if sucursal and sucursal.horarios:
+        try:
+            horarios_agrupados = agrupar_horarios(json.loads(sucursal.horarios))
+        except Exception:
+            horarios_agrupados = []
+
+    categorias = []
+    suc_id = sucursal.id if sucursal else 1
+    cats = CategoriaProducto.query.filter_by(sucursal_id=suc_id, activa=True).order_by(CategoriaProducto.orden).all()
+    for cat in cats:
+        productos = Producto.query.filter_by(categoria_id=cat.id, activo=True).all()
+        categorias.append({
+            "id": cat.id,
+            "nombre": cat.nombre,
+            "productos": [
+                {
+                    "id": p.id,
+                    "nombre": p.nombre,
+                    "descripcion": p.descripcion or "",
+                    "precio": p.precio,
+                    "imagen": p.imagen or "",
+                }
+                for p in productos
+            ],
+        })
+
+    redes = {}
+    if sucursal and sucursal.redes_sociales:
+        try:
+            redes = json.loads(sucursal.redes_sociales)
+        except Exception:
+            redes = {}
+
+    suc_data = None
+    if sucursal:
+        suc_data = {
+            "nombre": sucursal.nombre or "",
+            "direccion": sucursal.direccion or "",
+            "telefono": sucursal.telefono or "",
+            "email": sucursal.email or "",
+            "logo": sucursal.logo or "",
+            "resena": sucursal.resena or "",
+            "horarios": sucursal.horarios or "{}",
+            "horario_apertura": sucursal.horario_apertura or "08:00",
+            "horario_cierre": sucursal.horario_cierre or "22:00",
+            "redes_sociales": redes,
+            "mostrar_facebook": bool(getattr(sucursal, "mostrar_facebook", True)),
+            "mostrar_instagram": bool(getattr(sucursal, "mostrar_instagram", True)),
+            "mostrar_twitter": bool(getattr(sucursal, "mostrar_twitter", True)),
+            "mostrar_email": bool(getattr(sucursal, "mostrar_email", True)),
+        }
+
+    imagenes = []
+    if suc_data and suc_data.get("logo"):
+        imagenes.append(suc_data["logo"])
+    for cat in categorias:
+        for p in cat["productos"]:
+            if p.get("imagen"):
+                imagenes.append(p["imagen"])
+    # dedup
+    seen = set()
+    imagenes_unicas = []
+    for img in imagenes:
+        if img and img not in seen:
+            seen.add(img)
+            imagenes_unicas.append(img)
+
+    return {
+        "version": 1,
+        "exported_at": datetime.utcnow().isoformat() + "Z",
+        "sucursal": suc_data,
+        "horarios_agrupados": horarios_agrupados,
+        "menu": categorias,
+        "imagenes": imagenes_unicas,
+    }
+
+
 def _portal_sync_safe(motivo=''):
     """Exporta carta/sucursal a Drive para el portal online. Nunca rompe el guardado local."""
     try:
         import portal_sync
-        portal_sync.export_portal_data(app, app.config['UPLOAD_FOLDER'])
+        with app.app_context():
+            data = build_portal_payload()
+        portal_sync.export_portal_data(app, app.config['UPLOAD_FOLDER'], data=data)
         print(f"[PORTAL SYNC] OK ({motivo})")
     except Exception as e:
         print(f"[PORTAL SYNC] omitido ({motivo}): {e}")
@@ -2938,7 +3021,8 @@ def portal_sync_manual():
         return jsonify({'success': False, 'error': 'Sin permiso'}), 403
     try:
         import portal_sync
-        data = portal_sync.export_portal_data(app, app.config['UPLOAD_FOLDER'])
+        payload = build_portal_payload()
+        data = portal_sync.export_portal_data(app, app.config['UPLOAD_FOLDER'], data=payload)
         return jsonify({'success': True, 'exported_at': data.get('exported_at'), 'productos': sum(len(c.get('productos', [])) for c in data.get('menu', [])), 'imagenes': len(data.get('imagenes', []))})
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 500
