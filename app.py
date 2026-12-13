@@ -105,6 +105,11 @@ class Sucursal(db.Model):
     instagram = db.Column(db.String(200), default='')
     resena = db.Column(db.Text, default='')
     horarios = db.Column(db.Text, default='{}')
+    mostrar_email = db.Column(db.Boolean, default=True)
+    mostrar_redes = db.Column(db.Boolean, default=True)
+    mostrar_facebook = db.Column(db.Boolean, default=True)
+    mostrar_instagram = db.Column(db.Boolean, default=True)
+    mostrar_twitter = db.Column(db.Boolean, default=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 class Usuario(UserMixin, db.Model):
@@ -1513,6 +1518,10 @@ def guardar_sucursal():
     sucursal.telefono = request.form.get('telefono', '')
     sucursal.email = request.form.get('email', '')
     sucursal.resena = request.form.get('resena', '')
+    sucursal.mostrar_email = request.form.get('mostrar_email') == 'on'
+    sucursal.mostrar_facebook = request.form.get('mostrar_facebook') == 'on'
+    sucursal.mostrar_instagram = request.form.get('mostrar_instagram') == 'on'
+    sucursal.mostrar_twitter = request.form.get('mostrar_twitter') == 'on'
 
     dias = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo']
     horarios = {}
