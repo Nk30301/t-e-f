@@ -1,13 +1,13 @@
 {
   "version": 1,
-  "exported_at": "2026-12-13T16:30:07.618459Z",
+  "exported_at": "2026-12-13T16:32:21.995160Z",
   "sucursal": {
     "nombre": "Time for Events",
     "direccion": "Calle 123",
-    "telefono": "261555777",
+    "telefono": "261555888",
     "email": "time_for_events@gmail.com",
     "logo": "afce83ded8cc46b9ac24499d74cb3d7d.png",
-    "resena": "A veces solo necesitamos detenernos, respirar y volver a conectar con lo que realmente importa.\r\n\r\nTime for Events nace para eso: para crear un espacio de calma, conexión y encuentros compartidos, donde cada momento tenga un significado especial.\r\n\r\nUn lugar para disfrutar sin apuro, conversar, reír, agradecer y regalarle al alma una pequeña pausa.\r\n\r\nPreparamos esta carta con mucho amor, para acompañar esos momentos que merecen ser disfrutados y guardados en el corazón.\r\n\r\nBienvenidos a Time for Events. Que cada visita les deje un poquito de paz y una conexión especial. ✨ !!!",
+    "resena": "A veces solo necesitamos detenernos, respirar y volver a conectar con lo que realmente importa.\r\n\r\nTime for Events nace para eso: para crear un espacio de calma, conexión y encuentros compartidos, donde cada momento tenga un significado especial.\r\n\r\nUn lugar para disfrutar sin apuro, conversar, reír, agradecer y regalarle al alma una pequeña pausa.\r\n\r\nPreparamos esta carta con mucho amor, para acompañar esos momentos que merecen ser disfrutados y guardados en el corazón.\r\n\r\nBienvenidos a Time for Events. Que cada visita les deje un poquito de paz y una conexión especial. ✨",
     "horarios": "{\"lunes\": {\"abierto\": true, \"apertura\": \"08:00\", \"cierre\": \"22:00\"}, \"martes\": {\"abierto\": true, \"apertura\": \"08:00\", \"cierre\": \"22:00\"}, \"miercoles\": {\"abierto\": true, \"apertura\": \"08:00\", \"cierre\": \"22:00\"}, \"jueves\": {\"abierto\": true, \"apertura\": \"08:00\", \"cierre\": \"22:00\"}, \"viernes\": {\"abierto\": true, \"apertura\": \"08:00\", \"cierre\": \"22:00\"}, \"sabado\": {\"abierto\": true, \"apertura\": \"08:00\", \"cierre\": \"22:00\"}, \"domingo\": {\"abierto\": true, \"apertura\": \"08:00\", \"cierre\": \"16:00\"}}",
     "horario_apertura": "08:00",
     "horario_cierre": "22:00",
