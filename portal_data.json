@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "exported_at": "2026-12-13T16:47:26.064876Z",
+  "exported_at": "2026-12-13T16:49:01.987168Z",
   "sucursal": {
     "nombre": "Time for Events",
     "direccion": "Calle 123",
@@ -16,9 +16,9 @@
       "instagram": "https://www.instagram.com/",
       "twitter": "https://x.com/"
     },
-    "mostrar_facebook": true,
-    "mostrar_instagram": true,
-    "mostrar_twitter": true,
+    "mostrar_facebook": false,
+    "mostrar_instagram": false,
+    "mostrar_twitter": false,
     "mostrar_email": true
   },
   "horarios_agrupados": [
