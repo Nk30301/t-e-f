@@ -1,0 +1,183 @@
+{
+  "version": 1,
+  "exported_at": "2026-12-13T15:40:54.685030Z",
+  "sucursal": {
+    "nombre": "Time for Events",
+    "direccion": "Calle 123",
+    "telefono": "261555777",
+    "email": "time_for_events@gmail.com",
+    "logo": "afce83ded8cc46b9ac24499d74cb3d7d.png",
+    "resena": "A veces solo necesitamos detenernos, respirar y volver a conectar con lo que realmente importa.\r\n\r\nTime for Events nace para eso: para crear un espacio de calma, conexión y encuentros compartidos, donde cada momento tenga un significado especial.\r\n\r\nUn lugar para disfrutar sin apuro, conversar, reír, agradecer y regalarle al alma una pequeña pausa.\r\n\r\nPreparamos esta carta con mucho amor, para acompañar esos momentos que merecen ser disfrutados y guardados en el corazón.\r\n\r\nBienvenidos a Time for Events. Que cada visita les deje un poquito de paz y una conexión especial. ✨",
+    "horarios": "{\"lunes\": {\"abierto\": true, \"apertura\": \"08:00\", \"cierre\": \"22:00\"}, \"martes\": {\"abierto\": true, \"apertura\": \"08:00\", \"cierre\": \"22:00\"}, \"miercoles\": {\"abierto\": true, \"apertura\": \"08:00\", \"cierre\": \"22:00\"}, \"jueves\": {\"abierto\": true, \"apertura\": \"08:00\", \"cierre\": \"22:00\"}, \"viernes\": {\"abierto\": true, \"apertura\": \"08:00\", \"cierre\": \"22:00\"}, \"sabado\": {\"abierto\": true, \"apertura\": \"08:00\", \"cierre\": \"22:00\"}, \"domingo\": {\"abierto\": true, \"apertura\": \"08:00\", \"cierre\": \"16:00\"}}",
+    "horario_apertura": "08:00",
+    "horario_cierre": "22:00",
+    "redes_sociales": {
+      "facebook": "https://www.facebook.com/",
+      "instagram": "https://www.instagram.com/",
+      "twitter": "https://x.com/"
+    },
+    "mostrar_facebook": true,
+    "mostrar_instagram": true,
+    "mostrar_twitter": true,
+    "mostrar_email": true
+  },
+  "horarios_agrupados": [
+    "Lunes a Sábado: 08:00 - 22:00",
+    "Domingo: 08:00 - 16:00"
+  ],
+  "menu": [
+    {
+      "id": 1,
+      "nombre": "Café y Té",
+      "productos": [
+        {
+          "id": 1,
+          "nombre": "Café Simple",
+          "descripcion": "",
+          "precio": 500.0,
+          "imagen": ""
+        },
+        {
+          "id": 2,
+          "nombre": "Café Doble",
+          "descripcion": "",
+          "precio": 700.0,
+          "imagen": ""
+        },
+        {
+          "id": 3,
+          "nombre": "Cortado",
+          "descripcion": "",
+          "precio": 550.0,
+          "imagen": ""
+        },
+        {
+          "id": 4,
+          "nombre": "Lagrima",
+          "descripcion": "",
+          "precio": 600.0,
+          "imagen": ""
+        },
+        {
+          "id": 5,
+          "nombre": "Cappuccino",
+          "descripcion": "",
+          "precio": 800.0,
+          "imagen": ""
+        },
+        {
+          "id": 6,
+          "nombre": "Té Negro",
+          "descripcion": "",
+          "precio": 450.0,
+          "imagen": ""
+        },
+        {
+          "id": 7,
+          "nombre": "Té Verde",
+          "descripcion": "",
+          "precio": 450.0,
+          "imagen": ""
+        },
+        {
+          "id": 8,
+          "nombre": "Té de Manzanilla",
+          "descripcion": "",
+          "precio": 500.0,
+          "imagen": ""
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "nombre": "Promociones",
+      "productos": [
+        {
+          "id": 9,
+          "nombre": "Promo Café + Medialuna",
+          "descripcion": "",
+          "precio": 900.0,
+          "imagen": ""
+        },
+        {
+          "id": 10,
+          "nombre": "Promo Desayuno Completo",
+          "descripcion": "",
+          "precio": 1500.0,
+          "imagen": ""
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "nombre": "Bebidas Frías",
+      "productos": [
+        {
+          "id": 11,
+          "nombre": "Jugo de Naranja",
+          "descripcion": "",
+          "precio": 700.0,
+          "imagen": ""
+        },
+        {
+          "id": 12,
+          "nombre": "Agua sin Gas",
+          "descripcion": "",
+          "precio": 400.0,
+          "imagen": ""
+        },
+        {
+          "id": 13,
+          "nombre": "Agua con Gas",
+          "descripcion": "",
+          "precio": 450.0,
+          "imagen": ""
+        },
+        {
+          "id": 14,
+          "nombre": "Limonada",
+          "descripcion": "",
+          "precio": 650.0,
+          "imagen": ""
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "nombre": "Comida",
+      "productos": [
+        {
+          "id": 15,
+          "nombre": "Medialuna",
+          "descripcion": "",
+          "precio": 350.0,
+          "imagen": ""
+        },
+        {
+          "id": 16,
+          "nombre": "Croissant",
+          "descripcion": "",
+          "precio": 400.0,
+          "imagen": ""
+        },
+        {
+          "id": 17,
+          "nombre": "Tostado",
+          "descripcion": "",
+          "precio": 600.0,
+          "imagen": ""
+        },
+        {
+          "id": 18,
+          "nombre": "Chipá (6 u.)",
+          "descripcion": "",
+          "precio": 500.0,
+          "imagen": ""
+        }
+      ]
+    }
+  ],
+  "imagenes": [
+    "afce83ded8cc46b9ac24499d74cb3d7d.png"
+  ]
+}
