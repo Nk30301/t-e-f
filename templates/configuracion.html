@@ -244,7 +244,7 @@
         </div>
         <div class="modal-footer">
             <button class="btn btn-outline" onclick="closeModal('modalEditarUsuario')">Cancelar</button>
-            <button class="btn btn-primary" onclick="guardarUsuarioEditar()">Guardar</button>
+            <button class="btn btn-primary" onclick="guardarUsuarioEditar(this)">Guardar</button>
         </div>
     </div>
 </div>
@@ -322,7 +322,7 @@
                 <h3>Croquis del Local</h3>
                 <div style="display:flex;gap:8px">
                     <button class="btn btn-primary btn-sm" onclick="agregarMesaNueva()">➕ Mesa</button>
-                    <button class="btn btn-success btn-sm" onclick="guardarLayout()">💾 Guardar Todo</button>
+                    <button class="btn btn-success btn-sm" onclick="guardarLayout(this)">💾 Guardar Todo</button>
                 </div>
             </div>
             <div class="card-body">
@@ -457,7 +457,7 @@
         </div>
         <div class="modal-footer">
             <button class="btn btn-outline" onclick="closeModal('modalEmpleado')">Cancelar</button>
-            <button class="btn btn-primary" onclick="guardarEmpleado()">Guardar</button>
+            <button class="btn btn-primary" onclick="guardarEmpleado(this)">Guardar</button>
         </div>
     </div>
 </div>
@@ -518,7 +518,7 @@
         </div>
         <div class="modal-footer">
             <button class="btn btn-outline" onclick="closeModal('modalProducto')">Cancelar</button>
-            <button class="btn btn-primary" id="btnGuardarProducto" onclick="guardarProducto()">Crear</button>
+            <button class="btn btn-primary" id="btnGuardarProducto" onclick="guardarProducto(this)">Crear</button>
         </div>
     </div>
 </div>
@@ -526,7 +526,28 @@
 {% endblock %}
 
 {% block scripts %}
+<style>
+.btn-loading-spinner{display:inline-block;width:18px;height:18px;border:2px solid rgba(255,255,255,.35);border-top-color:currentColor;border-radius:50%;animation:btnspin .7s linear infinite;vertical-align:middle}
+@keyframes btnspin{to{transform:rotate(360deg)}}
+button.is-loading{pointer-events:none;opacity:.85}
+</style>
 <script>
+function btnLoading(btn, loading) {
+    if (!btn) return;
+    if (loading) {
+        if (btn.dataset.loading === '1') return;
+        btn.dataset.loading = '1';
+        btn.dataset.originalHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.classList.add('is-loading');
+        btn.innerHTML = '<span class="btn-loading-spinner" aria-label="Guardando"></span>';
+    } else {
+        btn.dataset.loading = '0';
+        btn.disabled = false;
+        btn.classList.remove('is-loading');
+        if (btn.dataset.originalHtml !== undefined) btn.innerHTML = btn.dataset.originalHtml;
+    }
+}
 const CONFIG_TABS = ['datos', 'empleados', 'usuarios', 'menu', 'mesas', 'qr', 'tema'];
 
 function activarTabConfig(name) {
@@ -561,7 +582,8 @@ if (document.readyState === 'loading') {
     restaurarTabConfig();
 }
 
-async function guardarEmpleado() {
+async function guardarEmpleado(btn) {
+    btn = btn || (document.querySelector('#modalEmpleado .btn-primary'));
     const editId = document.getElementById('empEditId').value;
     const payload = {
         nombre: document.getElementById('empNombre').value.trim(),
@@ -572,6 +594,7 @@ async function guardarEmpleado() {
         telefono: document.getElementById('empTelefono').value,
         telefono_emergencia: document.getElementById('empTelEmergencia').value
     };
+    btnLoading(btn, true);
     try {
         if (editId) {
             const res = await fetch('/api/empleado/' + editId, { method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload) });
@@ -594,6 +617,7 @@ async function guardarEmpleado() {
         }
         location.reload();
     } catch (e) { alert('Error de conexión'); }
+    finally { btnLoading(btn, false); }
 }
 
 async function editarEmpleado(id) {
@@ -748,7 +772,8 @@ document.getElementById('prodImagen').addEventListener('change', function(e) {
     reader.readAsDataURL(file);
 });
 
-async function guardarProducto() {
+async function guardarProducto(btn) {
+    btn = btn || document.getElementById('btnGuardarProducto');
     const id = document.getElementById('prodId').value;
     const nombre = document.getElementById('prodNombre').value.trim();
     const precio = document.getElementById('prodPrecio').value;
@@ -768,10 +793,17 @@ async function guardarProducto() {
     if (img) fd.append('imagen', img);
 
     const url = id ? '/api/producto/' + id : '/api/producto';
-    const res = await fetch(url, { method: 'POST', body: fd });
-    const data = await res.json();
-    if (data.success) location.reload();
-    else alert(data.error || 'Error guardando producto');
+    btnLoading(btn, true);
+    try {
+        const res = await fetch(url, { method: 'POST', body: fd });
+        const data = await res.json();
+        if (data.success) { location.reload(); return; }
+        alert(data.error || 'Error guardando producto');
+    } catch (e) {
+        alert('Error de conexión');
+    } finally {
+        btnLoading(btn, false);
+    }
 }
 
 async function eliminarProducto(id) {
@@ -805,7 +837,9 @@ async function descargarQR() {
 async function guardarSucursal(e) {
     e.preventDefault();
     const form = document.getElementById('formSucursal');
+    const btn = form.querySelector('button[type="submit"]');
     const fd = new FormData(form);
+    btnLoading(btn, true);
     try {
         const res = await fetch('/configuracion/sucursal', {
             method: 'POST',
@@ -848,9 +882,13 @@ async function guardarSucursal(e) {
             msg.textContent = 'Guardado correctamente';
             msg.style.display = 'block';
             setTimeout(() => { msg.style.display = 'none'; }, 3000);
+        } else {
+            alert(data.error || 'Error al guardar');
         }
     } catch(err) {
         alert('Error de conexión');
+    } finally {
+        btnLoading(btn, false);
     }
 }
 
@@ -1117,7 +1155,8 @@ async function eliminarMesaDB(id) {
     } catch(e) { alert('Error de conexión'); }
 }
 
-async function guardarLayout() {
+async function guardarLayout(btn) {
+    btn = btn || document.querySelector('button[onclick*="guardarLayout"]');
     const mesas = [];
     document.querySelectorAll('.mesa-element').forEach(el => {
         const sillas = JSON.parse(el.dataset.sillas || '[]');
@@ -1135,6 +1174,7 @@ async function guardarLayout() {
             sillas: sillas
         });
     });
+    btnLoading(btn, true);
     try {
         const res = await fetch('/api/mesas/guardar-layout', {
             method: 'POST',
@@ -1145,10 +1185,12 @@ async function guardarLayout() {
         if (data.success) {
             alert('Layout guardado correctamente');
             location.reload();
+            return;
         }
+        alert(data.error || 'Error guardando el layout');
     } catch(e) { alert('Error guardando el layout'); }
+    finally { btnLoading(btn, false); }
 }
-
 document.querySelectorAll('.mesa-element').forEach(el => {
     resizeMesaForChairs(el);
     makeDraggable(el);
