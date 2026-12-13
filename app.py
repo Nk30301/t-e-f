@@ -45,6 +45,13 @@ def uploaded_file(filename):
     path = os.path.join(app.config['UPLOAD_FOLDER'], safe)
     if os.path.exists(path):
         return send_file(path)
+    # En modo portal (o si falta el archivo local) intentar bajarlo desde Drive
+    try:
+        import portal_sync
+        if portal_sync.ensure_local_image(safe, app.config['UPLOAD_FOLDER']) and os.path.exists(path):
+            return send_file(path)
+    except Exception:
+        pass
     abort(404)
 
 @app.template_filter('loads')
@@ -384,6 +391,8 @@ def index():
         if current_user.rol == 'admin':
             return redirect(url_for('dashboard'))
         return redirect(url_for('negocio_ahora'))
+    if PORTAL_MODE:
+        return redirect(url_for('portal_clientes'))
     return redirect(url_for('login'))
 
 @app.route('/dashboard')
@@ -1532,6 +1541,7 @@ def guardar_sucursal():
     sucursal.redes_sociales = json.dumps(redes)
 
     db.session.commit()
+    _portal_sync_safe('sucursal_actualizada')
     flash('Datos del negocio actualizados.', 'success')
     return jsonify({'success': True})
 
@@ -1816,6 +1826,7 @@ def crear_categoria():
                             orden=data.get('orden', 0))
     db.session.add(cat)
     db.session.commit()
+    _portal_sync_safe('categoria_creada')
     return jsonify({'success': True, 'id': cat.id})
 
 @app.route('/api/categoria/<int:cat_id>', methods=['DELETE'])
@@ -1827,6 +1838,7 @@ def eliminar_categoria(cat_id):
     if cat:
         cat.activa = False
         db.session.commit()
+        _portal_sync_safe('categoria_eliminada')
         return jsonify({'success': True})
     return jsonify({'success': False}), 404
 
@@ -1857,6 +1869,40 @@ def crear_producto():
 
     db.session.add(prod)
     db.session.commit()
+    _portal_sync_safe('producto_creado')
+    return jsonify({'success': True, 'id': prod.id})
+
+
+@app.route('/api/producto/<int:prod_id>', methods=['POST'])
+@login_required
+def actualizar_producto(prod_id):
+    if current_user.rol != 'admin':
+        return jsonify({'success': False}), 403
+
+    prod = db.session.get(Producto, prod_id)
+    if not prod:
+        return jsonify({'success': False, 'error': 'Producto no encontrado'}), 404
+
+    data = request.form
+    prod.nombre = data.get('nombre', prod.nombre)
+    prod.descripcion = data.get('descripcion', '')
+    prod.categoria_id = int(data.get('categoria_id', prod.categoria_id or 0))
+    prod.precio = float(data.get('precio', prod.precio or 0))
+    prod.stock = float(data.get('stock', prod.stock or 0))
+    prod.unidad_medida = data.get('unidad_medida', prod.unidad_medida or 'unidad')
+    prod.activo = data.get('activo', '1') == '1'
+
+    if data.get('eliminar_imagen') == '1':
+        prod.imagen = None
+    if 'imagen' in request.files:
+        file = request.files['imagen']
+        if file.filename:
+            filename = save_upload(file)
+            if filename:
+                prod.imagen = filename
+
+    db.session.commit()
+    _portal_sync_safe('producto_actualizado')
     return jsonify({'success': True, 'id': prod.id})
 
 @app.route('/api/producto/<int:prod_id>', methods=['DELETE'])
@@ -1868,6 +1914,7 @@ def eliminar_producto(prod_id):
     if prod:
         prod.activo = False
         db.session.commit()
+        _portal_sync_safe('producto_eliminado')
         return jsonify({'success': True})
     return jsonify({'success': False}), 404
 
@@ -2701,6 +2748,62 @@ def marcar_todas_leidas():
 
 # ==================== PORTAL CLIENTES ====================
 
+PORTAL_MODE = (os.environ.get('TFE_PORTAL_MODE') or '').strip().lower() in ('1', 'true', 'portal', 'solo-portal')
+_portal_cache = {'data': None, 'ts': 0.0}
+_portal_cache_lock = threading.Lock()
+_PORTAL_CACHE_TTL = int(os.environ.get('TFE_PORTAL_CACHE_TTL', '60'))
+
+
+def _portal_sync_safe(motivo=''):
+    """Exporta carta/sucursal a Drive para el portal online. Nunca rompe el guardado local."""
+    try:
+        import portal_sync
+        portal_sync.export_portal_data(app, app.config['UPLOAD_FOLDER'])
+        print(f"[PORTAL SYNC] OK ({motivo})")
+    except Exception as e:
+        print(f"[PORTAL SYNC] omitido ({motivo}): {e}")
+
+
+class _PortalSucursal:
+    """Wrapper para que el template del portal pueda leer datos desde JSON (modo portal)."""
+    def __init__(self, data):
+        d = data or {}
+        self.nombre = d.get('nombre', '')
+        self.direccion = d.get('direccion', '')
+        self.telefono = d.get('telefono', '')
+        self.email = d.get('email', '')
+        self.logo = d.get('logo', '')
+        self.resena = d.get('resena', '')
+        self.horarios = d.get('horarios', '{}')
+        self.horario_apertura = d.get('horario_apertura', '08:00')
+        self.horario_cierre = d.get('horario_cierre', '22:00')
+        self.redes_sociales = json.dumps(d.get('redes_sociales') or {})
+        self.mostrar_facebook = d.get('mostrar_facebook', True)
+        self.mostrar_instagram = d.get('mostrar_instagram', True)
+        self.mostrar_twitter = d.get('mostrar_twitter', True)
+        self.mostrar_email = d.get('mostrar_email', True)
+
+
+def _portal_data_cached(force=False):
+    import portal_sync
+    now = time.time()
+    with _portal_cache_lock:
+        if not force and _portal_cache['data'] is not None and (now - _portal_cache['ts']) < _PORTAL_CACHE_TTL:
+            return _portal_cache['data']
+    data = portal_sync.load_portal_data(force=force)
+    if data is not None:
+        # asegurar imagenes en cache local
+        try:
+            portal_sync.ensure_portal_images(data, app.config['UPLOAD_FOLDER'])
+        except Exception as e:
+            print(f"[PORTAL] no se pudieron bajar imagenes: {e}")
+        with _portal_cache_lock:
+            _portal_cache['data'] = data
+            _portal_cache['ts'] = time.time()
+        return data
+    with _portal_cache_lock:
+        return _portal_cache['data']
+
 def agrupar_horarios(horarios):
     dias = [('lunes', 'Lunes'), ('martes', 'Martes'), ('miercoles', 'Miércoles'),
             ('jueves', 'Jueves'), ('viernes', 'Viernes'), ('sabado', 'Sábado'),
@@ -2750,6 +2853,18 @@ def _portal_payload():
 
 @app.route('/portal')
 def portal_clientes():
+    # Modo portal (Render): lee carta/sucursal desde Google Drive (sincronizado desde el admin local)
+    if PORTAL_MODE:
+        data = _portal_data_cached()
+        if data:
+            sucursal = _PortalSucursal(data.get('sucursal'))
+            menu = data.get('menu') or []
+            horarios_agrupados = data.get('horarios_agrupados') or []
+            return render_template('clientes/portal.html', sucursal=sucursal, menu=menu,
+                                   horarios_agrupados=horarios_agrupados,
+                                   suscriptor=_portal_suscriptor())
+        # si no hay datos en Drive todavía, caer a DB local como respaldo
+
     sucursal = Sucursal.query.first()
     horarios_agrupados = []
     if sucursal and sucursal.horarios:
@@ -2761,7 +2876,17 @@ def portal_clientes():
     menu = []
     for cat in categorias:
         productos = Producto.query.filter_by(categoria_id=cat.id, activo=True).all()
-        menu.append({'nombre': cat.nombre, 'productos': [{'nombre': p.nombre, 'descripcion': p.descripcion, 'precio': p.precio} for p in productos]})
+        menu.append({
+            'id': cat.id,
+            'nombre': cat.nombre,
+            'productos': [{
+                'id': p.id,
+                'nombre': p.nombre,
+                'descripcion': p.descripcion,
+                'precio': p.precio,
+                'imagen': p.imagen,
+            } for p in productos]
+        })
 
     return render_template('clientes/portal.html', sucursal=sucursal, menu=menu,
                            horarios_agrupados=horarios_agrupados,
@@ -2803,6 +2928,19 @@ def portal_login():
 def portal_logout():
     session.pop(PORTAL_SESSION_KEY, None)
     return jsonify({'success': True})
+
+
+@app.route('/api/portal/sync', methods=['POST'])
+@login_required
+def portal_sync_manual():
+    if current_user.rol != 'admin':
+        return jsonify({'success': False, 'error': 'Sin permiso'}), 403
+    try:
+        import portal_sync
+        data = portal_sync.export_portal_data(app, app.config['UPLOAD_FOLDER'])
+        return jsonify({'success': True, 'exported_at': data.get('exported_at'), 'productos': sum(len(c.get('productos', [])) for c in data.get('menu', [])), 'imagenes': len(data.get('imagenes', []))})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
 
 
 @app.route('/portal/mis-reservas')
