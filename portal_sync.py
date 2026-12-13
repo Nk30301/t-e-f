@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+import subprocess
 import threading
 import time
 from datetime import datetime
@@ -16,6 +17,8 @@ FOLDER_NAME = "TFE_Portal_TimeForEvents"
 DATA_FILENAME = "portal_data.json"
 DRIVE_API = "https://www.googleapis.com/drive/v3"
 DRIVE_UPLOAD_API = "https://www.googleapis.com/upload/drive/v3"
+RAW_DATA_URL = (os.environ.get("TFE_PORTAL_DATA_URL") or "https://raw.githubusercontent.com/Nk30301/t-e-f/main/portal_data.json").strip()
+RAW_UPLOADS_BASE = (os.environ.get("TFE_PORTAL_UPLOADS_URL") or "https://raw.githubusercontent.com/Nk30301/t-e-f/main/uploads").strip().rstrip("/")
 
 _session = None
 _session_lock = threading.Lock()
@@ -236,24 +239,117 @@ def _build_portal_data(app, upload_folder):
     }
 
 
+def _write_local_json(data, base_dir):
+    path = os.path.join(base_dir, DATA_FILENAME)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(data, fh, ensure_ascii=False, indent=2)
+    os.replace(tmp, path)
+    return path
+
+
+def _git_exe():
+    import shutil
+    g = shutil.which("git")
+    if g:
+        return g
+    for cand in [r"C:\Program Files\Git\cmd\git.exe", r"C:\Program Files (x86)\Git\cmd\git.exe"]:
+        if os.path.exists(cand):
+            return cand
+    return "git"
+
+
+def _git_push_portal_data(base_dir, imagenes):
+    """Commit + push del portal_data.json (e imagenes nuevas) al repo. Best-effort."""
+    git = _git_exe()
+    env = os.environ.copy()
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    def run(*args):
+        return subprocess.run(args, cwd=base_dir, capture_output=True, text=True, timeout=60, env=env)
+    # agregar json e imagenes referenciadas
+    paths = [DATA_FILENAME]
+    for img in imagenes or []:
+        p = os.path.join("uploads", os.path.basename(img))
+        if os.path.exists(os.path.join(base_dir, p)):
+            paths.append(p)
+    run(git, "add", "--", *paths)
+    # commit solo si hay cambios
+    status = run(git, "status", "--porcelain", "--", *paths)
+    if not status.stdout.strip():
+        return False
+    msg = "portal: sync carta " + datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S") + "Z"
+    c = run(git, "commit", "-m", msg, "--", *paths)
+    if c.returncode != 0:
+        logger.warning("git commit portal sync fallo: %s", (c.stdout + c.stderr)[-400:])
+        return False
+    p = run(git, "push")
+    if p.returncode != 0:
+        logger.warning("git push portal sync fallo: %s", (p.stdout + p.stderr)[-400:])
+        return False
+    return True
+
+
 def export_portal_data(app, upload_folder):
-    """Exporta carta+sucursal+imagenes a Drive. Seguro de llamar desde hook."""
+    """Exporta carta+sucursal+imagenes. Guarda JSON local, intenta Drive y opcionalmente git push."""
+    base_dir = os.path.dirname(os.path.abspath(__file__))
     with app.app_context():
         data = _build_portal_data(app, upload_folder)
-    folder_id = _get_folder_id()
-    for img in data.get("imagenes", []):
-        local = os.path.join(upload_folder, img)
-        if os.path.exists(local):
-            try:
-                upload_image_file(local, img, folder_id)
-            except Exception as e:
-                logger.warning("No se pudo subir imagen %s: %s", img, e)
-    upload_json(DATA_FILENAME, data, folder_id)
+    # siempre guardar copia local (sirve como respaldo y como fuente para git/portal)
+    try:
+        _write_local_json(data, base_dir)
+    except Exception as e:
+        logger.warning("No se pudo escribir portal_data.json local: %s", e)
+
+    # Intentar Drive (si está configurado/compartido). No es fatal si falla.
+    drive_ok = False
+    try:
+        folder_id = _get_folder_id()
+        for img in data.get("imagenes", []):
+            local = os.path.join(upload_folder, img)
+            if os.path.exists(local):
+                try:
+                    upload_image_file(local, img, folder_id)
+                except Exception as e:
+                    logger.warning("No se pudo subir imagen %s a Drive: %s", img, e)
+        upload_json(DATA_FILENAME, data, folder_id)
+        drive_ok = True
+    except Exception as e:
+        logger.warning("Sync Drive omitido/falló: %s", e)
+
+    # Opcional: git push automático (para que Render lea desde GitHub raw sin redeploy)
+    git_ok = False
+    if (os.environ.get("TFE_PORTAL_GIT_SYNC") or "1").strip().lower() in ("1", "true", "yes"):
+        try:
+            git_ok = _git_push_portal_data(base_dir, data.get("imagenes", []))
+        except Exception as e:
+            logger.warning("Git sync portal omitido: %s", e)
+
     with _mem_lock:
         _mem_cache["data"] = data
         _mem_cache["ts"] = time.time()
-    logger.info("Portal exportado a Drive: %s categorias, %s imagenes", len(data.get("menu", [])), len(data.get("imagenes", [])))
+    logger.info("Portal exportado: cats=%s imgs=%s drive=%s git=%s", len(data.get("menu", [])), len(data.get("imagenes", [])), drive_ok, git_ok)
     return data
+
+
+def _load_local_json(base_dir):
+    path = os.path.join(base_dir, DATA_FILENAME)
+    if os.path.exists(path):
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                return json.load(fh)
+        except Exception:
+            return None
+    return None
+
+
+def _load_raw_json():
+    url = (os.environ.get("TFE_PORTAL_DATA_URL") or RAW_DATA_URL).strip()
+    if not url:
+        return None
+    r = requests.get(url, timeout=20)
+    if r.status_code == 200:
+        return r.json()
+    return None
 
 
 def load_portal_data(force=False):
@@ -261,11 +357,27 @@ def load_portal_data(force=False):
     with _mem_lock:
         if not force and _mem_cache["data"] is not None and (now - _mem_cache["ts"]) < _CACHE_TTL:
             return _mem_cache["data"]
+    data = None
+    # 1) Drive (si está disponible)
     try:
         data = download_json(DATA_FILENAME)
     except Exception as e:
         logger.warning("No se pudo cargar portal_data desde Drive: %s", e)
         data = None
+    # 2) URL raw (GitHub) - funciona sin credenciales y sin cuota Drive
+    if data is None:
+        try:
+            data = _load_raw_json()
+        except Exception as e:
+            logger.warning("No se pudo cargar portal_data desde URL raw: %s", e)
+            data = None
+    # 3) archivo local (deployado junto al codigo)
+    if data is None:
+        try:
+            base_dir = os.path.dirname(os.path.abspath(__file__))
+            data = _load_local_json(base_dir)
+        except Exception:
+            data = None
     if data is not None:
         with _mem_lock:
             _mem_cache["data"] = data
@@ -282,11 +394,27 @@ def ensure_local_image(filename, upload_folder):
     dest = os.path.join(upload_folder, safe)
     if os.path.exists(dest):
         return True
+    # 1) intentar Drive
     try:
-        return download_image_file(safe, dest)
+        if download_image_file(safe, dest):
+            return True
     except Exception as e:
-        logger.warning("No se pudo descargar imagen %s: %s", safe, e)
-        return False
+        logger.warning("No se pudo descargar imagen %s desde Drive: %s", safe, e)
+    # 2) intentar URL raw (GitHub) - funciona sin cuota Drive
+    try:
+        base = (os.environ.get("TFE_PORTAL_UPLOADS_URL") or RAW_UPLOADS_BASE).strip().rstrip("/")
+        if base:
+            r = requests.get(base + "/" + safe, timeout=20)
+            if r.status_code == 200 and r.content:
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                tmp = dest + ".tmp"
+                with open(tmp, "wb") as fh:
+                    fh.write(r.content)
+                os.replace(tmp, dest)
+                return True
+    except Exception as e:
+        logger.warning("No se pudo descargar imagen %s desde URL raw: %s", safe, e)
+    return False
 
 
 def ensure_portal_images(data, upload_folder):
