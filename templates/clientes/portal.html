@@ -535,7 +535,7 @@
             <div class="logo-fallback">☕</div>
             {% endif %}
         </div>
-        {% if sucursal and sucursal.nombre %}<h1>{{ sucursal.nombre }}</h1>{% endif %}
+       
         {% set redes = sucursal.redes_sociales|loads if sucursal and sucursal.redes_sociales else {} %}
         {% if sucursal and ((sucursal.mostrar_facebook != False and redes.get('facebook')) or (sucursal.mostrar_instagram != False and redes.get('instagram')) or (sucursal.mostrar_twitter != False and redes.get('twitter'))) %}
         <div class="redes-sociales">
@@ -564,11 +564,11 @@
     </nav>
 
     <section class="portal-section" id="carta">
-        {% if sucursal and sucursal.nombre %}<p class="carta-nombre">{{ sucursal.nombre }}</p>{% endif %}
+
         {% if sucursal and sucursal.resena %}<p class="resena-elegante">“{{ sucursal.resena }}”</p>{% endif %}
         <div class="section-title">
             <h2>Nuestra Carta</h2>
-            <div class="subtitle">Sabores seleccionados para disfrutar con calma</div>
+
         </div>
 
         {% if menu %}
