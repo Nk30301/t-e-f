@@ -2763,12 +2763,7 @@ def portal_clientes():
         productos = Producto.query.filter_by(categoria_id=cat.id, activo=True).all()
         menu.append({'nombre': cat.nombre, 'productos': [{'nombre': p.nombre, 'descripcion': p.descripcion, 'precio': p.precio} for p in productos]})
 
-    total_mesas = Mesa.query.filter_by(activa=True).count()
-    mesas_ocupadas = Mesa.query.filter_by(activa=True, ocupada=True).count()
-    ocupacion = round((mesas_ocupadas / total_mesas * 100) if total_mesas > 0 else 0)
-
     return render_template('clientes/portal.html', sucursal=sucursal, menu=menu,
-                           ocupacion=ocupacion, total_mesas=total_mesas,
                            horarios_agrupados=horarios_agrupados,
                            suscriptor=_portal_suscriptor())
 
@@ -2929,13 +2924,6 @@ def portal_reserva():
 
     _notificar_reserva_portal(reserva)
     return jsonify({'success': True, 'reserva': reserva})
-
-@app.route('/portal/ocupacion')
-def portal_ocupacion():
-    total_mesas = Mesa.query.filter_by(activa=True).count()
-    mesas_ocupadas = Mesa.query.filter_by(activa=True, ocupada=True).count()
-    ocupacion = round((mesas_ocupadas / total_mesas * 100) if total_mesas > 0 else 0)
-    return jsonify({'ocupacion': ocupacion, 'total': total_mesas, 'ocupadas': mesas_ocupadas})
 
 @app.route('/api/actividad-empleado/<int:empleado_id>')
 @login_required

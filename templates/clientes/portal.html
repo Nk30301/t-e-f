@@ -263,7 +263,7 @@
             overflow: hidden;
         }
 
-        /* Ocupacion / Reserva / Info - refined */
+        /* Reserva / Info */
         .soft-panel {
             background: var(--bg-card);
             border: 1px solid rgba(215,204,200,0.65);
@@ -271,13 +271,6 @@
             padding: 30px;
             box-shadow: 0 2px 12px rgba(62,39,35,0.03);
         }
-        .occupancy-wrap { max-width: 560px; margin: 0 auto; text-align: center; }
-        .occupancy-value { font-size: 2.8rem; font-weight: 600; color: var(--primary); font-family: Georgia, 'Times New Roman', serif; }
-        .occupancy-label { font-size: 0.85rem; color: var(--text-muted); margin-bottom: 20px; }
-        .ocupacion-bar { height: 8px; background: #ece3da; border-radius: 999px; overflow: hidden; margin-bottom: 14px; }
-        .ocupacion-fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--primary), var(--primary-light)); border-radius: 999px; transition: width .5s; }
-        .occupancy-detail { font-size: 0.82rem; color: var(--text-muted); }
-
         .reserva-form { max-width: 520px; margin: 0 auto; }
         .form-group { margin-bottom: 16px; }
         .form-group label { display: block; font-size: 0.8rem; font-weight: 500; color: var(--text-light); margin-bottom: 6px; }
@@ -558,7 +551,6 @@
 
     <nav class="portal-nav" aria-label="Secciones">
         <a href="#carta" class="active" data-section="carta">📋 Carta</a>
-        <a href="#ocupacion" data-section="ocupacion">🏪 Ocupación</a>
         <a href="#reservas" data-section="reservas">📅 Reservas</a>
         <a href="#info" data-section="info">ℹ️ Info</a>
     </nav>
@@ -612,19 +604,6 @@
         {% else %}
         <div class="empty-menu">La carta estará disponible próximamente.</div>
         {% endif %}
-    </section>
-
-    <section class="portal-section" id="ocupacion">
-        <div class="section-title">
-            <h2>Ocupación</h2>
-            <div class="subtitle">Disponibilidad en tiempo real</div>
-        </div>
-        <div class="soft-panel occupancy-wrap">
-            <div class="occupancy-value"><span id="ocupacionPorcentaje">{{ ocupacion }}</span>%</div>
-            <div class="occupancy-label">de las mesas ocupadas</div>
-            <div class="ocupacion-bar"><div class="ocupacion-fill" id="ocupacionBar" style="width:{{ ocupacion }}%"></div></div>
-            <div class="occupancy-detail"><span id="mesasOcupadas">{{ mesas_ocupadas }}</span> de <span id="totalMesas">{{ total_mesas }}</span> mesas ocupadas</div>
-        </div>
     </section>
 
     <section class="portal-section portal-section-compact" id="reservas">
@@ -1392,17 +1371,6 @@
             });
         });
 
-        async function refreshOcupacion() {
-            try {
-                const res = await fetch('{{ url_for('portal_ocupacion') }}');
-                const data = await res.json();
-                document.getElementById('ocupacionPorcentaje').textContent = data.ocupacion;
-                document.getElementById('ocupacionBar').style.width = data.ocupacion + '%';
-                document.getElementById('mesasOcupadas').textContent = data.ocupadas;
-                document.getElementById('totalMesas').textContent = data.total;
-            } catch (e) {}
-        }
-
         const hoyPortal = fechaLocalISO();
         const fechaReserva = qs('reservaFecha');
         if (fechaReserva) fechaReserva.min = hoyPortal;
@@ -1418,8 +1386,6 @@
                 el.style.display = 'none';
             });
         }, 7000);
-
-        setInterval(refreshOcupacion, 15000);
 </script>
 </body>
 </html>
