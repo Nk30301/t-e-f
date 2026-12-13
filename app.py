@@ -2967,20 +2967,25 @@ def init_db():
             except Exception:
                 db.session.rollback()
         # Migracion: los grupos de contactos pasan a ser entidad (tabla grupo).
-        for _fila in db.session.execute(
-            text("SELECT id, sucursal_id, grupo FROM contacto_agenda "
-                 "WHERE grupo IS NOT NULL AND TRIM(grupo) <> ''")
-        ).fetchall():
-            _nombre = str(_fila.grupo).strip()
-            _g = Grupo.query.filter_by(nombre=_nombre).first()
-            if not _g:
-                _g = Grupo(sucursal_id=_fila.sucursal_id, nombre=_nombre)
-                db.session.add(_g)
-                db.session.flush()
-            _c = db.session.get(ContactoAgenda, _fila.id)
-            if _c is not None:
-                _c.grupo_id = _g.id
-        db.session.commit()
+        # En una base recien creada por create_all() no existe la columna
+        # 'grupo' (vieja, texto): la migracion solo aplica si la tabla la tiene.
+        _columnas = [row[1] for row in db.session.execute(
+            text("PRAGMA table_info(contacto_agenda)")).fetchall()]
+        if 'grupo' in _columnas:
+            for _fila in db.session.execute(
+                text("SELECT id, sucursal_id, grupo FROM contacto_agenda "
+                     "WHERE grupo IS NOT NULL AND TRIM(grupo) <> ''")
+            ).fetchall():
+                _nombre = str(_fila.grupo).strip()
+                _g = Grupo.query.filter_by(nombre=_nombre).first()
+                if not _g:
+                    _g = Grupo(sucursal_id=_fila.sucursal_id, nombre=_nombre)
+                    db.session.add(_g)
+                    db.session.flush()
+                _c = db.session.get(ContactoAgenda, _fila.id)
+                if _c is not None:
+                    _c.grupo_id = _g.id
+            db.session.commit()
         if not Sucursal.query.first():
             suc = Sucursal(nombre='Time for Events', direccion='Calle Principal 123',
                            telefono='+54 11 1234-5678')
@@ -3052,6 +3057,13 @@ if __name__ == '__main__':
     # Para desarrollo se puede activar con: set TFE_DEBUG=1
     _debug = (os.environ.get('TFE_DEBUG', '') or os.environ.get('CAFETERIA_DEBUG', '')).strip().lower() in ('1', 'true', 'si', 'sí')
 
+    # En local usa 5050; en Render (u otro PaaS) la plataforma asigna PORT y
+    # hay que escuchar en ese si no, el health check nunca conecta.
+    try:
+        _puerto = int(os.environ.get('PORT') or 5050)
+    except (TypeError, ValueError):
+        _puerto = 5050
+
     # Evita dos instancias peleando por el mismo puerto: en Windows dos
     # procesos pueden escuchar 5050 a la vez y los pedidos terminan cayendo en
     # el proceso equivocado (páginas que "no conectan" hasta apretar F5).
@@ -3063,8 +3075,8 @@ if __name__ == '__main__':
         finally:
             probe.close()
 
-    if _puerto_en_uso(5050):
-        print('Ya hay una instancia de Time for Events usando el puerto 5050.')
+    if _puerto_en_uso(_puerto):
+        print('Ya hay una instancia de Time for Events usando el puerto %d.' % _puerto)
         print('Cerrá esa ventana o terminá el proceso antes de iniciar otra.')
         raise SystemExit(1)
 
@@ -3081,7 +3093,7 @@ if __name__ == '__main__':
     threading.Thread(target=_precalentar_planilla, daemon=True).start()
 
     if _debug:
-        app.run(debug=True, host='0.0.0.0', port=5050, threaded=True)
+        app.run(debug=True, host='0.0.0.0', port=_puerto, threaded=True)
     else:
         try:
             from waitress import serve
@@ -3094,10 +3106,10 @@ if __name__ == '__main__':
             class _KeepAliveHandler(WSGIRequestHandler):
                 protocol_version = 'HTTP/1.1'
 
-            print('Time for Events escuchando en http://0.0.0.0:5050')
-            app.run(host='0.0.0.0', port=5050, threaded=True,
+            print('Time for Events escuchando en http://0.0.0.0:%d' % _puerto)
+            app.run(host='0.0.0.0', port=_puerto, threaded=True,
                     use_reloader=False, request_handler=_KeepAliveHandler)
         else:
-            print('Time for Events escuchando en http://0.0.0.0:5050 (waitress)')
-            serve(app, host='0.0.0.0', port=5050, threads=16,
+            print('Time for Events escuchando en http://0.0.0.0:%d (waitress)' % _puerto)
+            serve(app, host='0.0.0.0', port=_puerto, threads=16,
                   connection_limit=200, channel_timeout=60)

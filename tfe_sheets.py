@@ -7,6 +7,7 @@ La hoja "Time for Events" es la fuente de verdad de:
 No se guardan estos datos en SQLite: todo se lee y escribe en la planilla.
 """
 
+import json
 import logging
 import os
 import re
@@ -191,15 +192,26 @@ def _get_session():
     global _session
     with _session_lock:
         if _session is None:
-            if not os.path.exists(CREDENTIALS_FILE):
+            # En Render (u otro PaaS) no hay archivo: se puede pegar el JSON
+            # completo de la cuenta de servicio en la variable de entorno
+            # TFE_CREDENTIALS_JSON. Si no, se usa el archivo local.
+            _json = (os.environ.get("TFE_CREDENTIALS_JSON") or "").strip()
+            if not _json and not os.path.exists(CREDENTIALS_FILE):
                 raise TfeError(
                     "No se encontró el archivo de credenciales de Google "
                     "(credentials_tfe.json)."
                 )
             try:
-                creds = service_account.Credentials.from_service_account_file(
-                    CREDENTIALS_FILE, scopes=SCOPES
-                )
+                if _json:
+                    creds = service_account.Credentials.from_service_account_info(
+                        json.loads(_json), scopes=SCOPES
+                    )
+                else:
+                    creds = service_account.Credentials.from_service_account_file(
+                        CREDENTIALS_FILE, scopes=SCOPES
+                    )
+            except TfeError:
+                raise
             except Exception as exc:
                 raise TfeError(
                     "Las credenciales de Google no son válidas: %s" % exc
