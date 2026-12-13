@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "exported_at": "2026-12-13T17:10:30.417541Z",
+  "exported_at": "2026-12-13T23:11:05.183038Z",
   "sucursal": {
     "nombre": "Time for Events",
     "direccion": "Calle 123",
@@ -30,13 +30,6 @@
       "id": 1,
       "nombre": "Café y Té",
       "productos": [
-        {
-          "id": 1,
-          "nombre": "Café Simple",
-          "descripcion": "",
-          "precio": 500.0,
-          "imagen": ""
-        },
         {
           "id": 2,
           "nombre": "Café Doble",
