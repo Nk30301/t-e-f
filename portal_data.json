@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "exported_at": "2026-12-13T16:24:46.317212Z",
+  "exported_at": "2026-12-13T16:24:58.779038Z",
   "sucursal": {
     "nombre": "Time for Events",
     "direccion": "Calle 123",
@@ -49,7 +49,7 @@
           "nombre": "Cortado",
           "descripcion": "",
           "precio": 550.0,
-          "imagen": "a681728d8c434a8e9d411d972750a75d.jpeg"
+          "imagen": "1d9c88794c904cd3b1a4b674c5ab2bf5.jpeg"
         },
         {
           "id": 4,
@@ -181,6 +181,6 @@
     "afce83ded8cc46b9ac24499d74cb3d7d.png",
     "632a752ec7bf44e6a8716454af80605a.jpeg",
     "e3624b3d64234f6f9effaaa5ec0e8d8b.jpeg",
-    "a681728d8c434a8e9d411d972750a75d.jpeg"
+    "1d9c88794c904cd3b1a4b674c5ab2bf5.jpeg"
   ]
 }
