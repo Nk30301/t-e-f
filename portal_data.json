@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "exported_at": "2026-12-13T17:06:50.623475Z",
+  "exported_at": "2026-12-13T17:10:30.417541Z",
   "sucursal": {
     "nombre": "Time for Events",
     "direccion": "Calle 123",
@@ -35,7 +35,7 @@
           "nombre": "Café Simple",
           "descripcion": "",
           "precio": 500.0,
-          "imagen": "632a752ec7bf44e6a8716454af80605a.jpeg"
+          "imagen": ""
         },
         {
           "id": 2,
@@ -179,7 +179,6 @@
   ],
   "imagenes": [
     "afce83ded8cc46b9ac24499d74cb3d7d.png",
-    "632a752ec7bf44e6a8716454af80605a.jpeg",
     "e3624b3d64234f6f9effaaa5ec0e8d8b.jpeg",
     "1d9c88794c904cd3b1a4b674c5ab2bf5.jpeg",
     "fd89af68d6e7441583add61d68ff2b26.png"
