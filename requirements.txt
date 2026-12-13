@@ -1,11 +1,58 @@
-flask==3.0.0
-flask-login==0.6.3
-flask-sqlalchemy==3.1.1
-flask-wtf==1.2.1
-werkzeug==3.0.1
-qrcode[pil]==7.4.2
-reportlab==4.0.8
-pyotp==2.9.0
-google-auth==2.58.0
-requests==2.34.2
+# ============================================================
+# Time for Events — dependencias de Python
+# Instalar con:  pip install -r requirements.txt
+# (probado con Python 3.14 en Windows)
+# ============================================================
+
+# ---------- Web ----------
+Flask==3.0.0
+Flask-Login==0.6.3
+Flask-SQLAlchemy==3.1.1
+Flask-WTF==1.2.1
+Werkzeug==3.0.1
 waitress==3.0.2
+
+# ---------- QR / imágenes / PDFs ----------
+qrcode[pil]==7.4.2
+Pillow==12.3.0
+reportlab==4.0.8
+
+# ---------- Seguridad / 2FA ----------
+pyotp==2.9.0
+
+# ---------- Google Sheets (planilla de suscriptores) ----------
+google-auth==2.58.0
+
+# ---------- HTTP ----------
+requests==2.34.2
+
+# ============================================================
+# Transitivas (las instala pip solo, van acá fijas para que
+# la instalación sea siempre igual en cualquier máquina)
+# ============================================================
+
+# -- de Flask --
+Jinja2==3.1.6
+MarkupSafe==3.0.3
+itsdangerous==2.2.0
+click==8.5.0
+blinker==1.9.0
+colorama==0.4.6        # consola de Windows
+
+# -- de Flask-SQLAlchemy --
+SQLAlchemy==2.0.53
+greenlet==3.5.6
+
+# -- de Flask-WTF --
+WTForms==3.2.2
+
+# -- de requests --
+urllib3==2.7.0
+charset-normalizer==3.5.1
+idna==3.19
+certifi==2026.7.22
+
+# -- de google-auth --
+pyasn1==0.6.4
+pyasn1_modules==0.4.2
+typing_extensions==4.16.0
