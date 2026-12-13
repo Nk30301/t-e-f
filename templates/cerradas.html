@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Mesas Cerradas - Time for Events{% endblock %}
+{% block page_title %}{% if es_admin %}📋 Todas las Mesas Cerradas{% else %}📋 Mis Mesas Cerradas (Hoy){% endif %}{% endblock %}
+
+{% block content %}
+<div class="flex-between mb-20">
+    <div>
+        <span class="font-sm text-muted">Total consumido: </span>
+        <span class="font-bold" style="color:#2E7D32;font-size:1.2rem" id="totalGeneral">$0</span>
+    </div>
+    <div style="display:flex;gap:8px">
+        {% if es_admin %}
+        <input type="date" class="form-control" id="filterFecha" onchange="loadCerradas()" style="width:auto">
+        {% endif %}
+        <button class="btn btn-outline btn-sm" onclick="loadCerradas()">🔄 Actualizar</button>
+    </div>
+</div>
+
+<div id="cerradasList">
+    <div class="text-center text-muted" style="padding:40px">Cargando mesas cerradas...</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function loadCerradas() {
+    try {
+        let url = '/api/mesas/cerradas';
+        const fecha = document.getElementById('filterFecha');
+        if (fecha && fecha.value) {
+            url += '?fecha=' + fecha.value;
+        }
+        const res = await fetch(url);
+        const data = await res.json();
+        const container = document.getElementById('cerradasList');
+        let totalG = 0;
+
+        if (data.length === 0) {
+            container.innerHTML = '<div class="text-center text-muted" style="padding:60px"><div style="font-size:3rem;margin-bottom:10px">📋</div>No hay mesas cerradas para mostrar</div>';
+            document.getElementById('totalGeneral').textContent = '$0';
+            return;
+        }
+
+        let html = '';
+        data.forEach(p => {
+            totalG += p.total;
+            const empleado = p.empleado ? ' por <strong>' + p.empleado + '</strong>' : '';
+            html += '<div class="card mb-16 fade-in">';
+            html += '<div class="card-header" style="background:#E8F5E9">';
+            html += '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px">';
+            html += '<h3>🍽️ Mesa ' + p.mesa_numero + '</h3>';
+            html += '<span class="badge badge-success">$' + p.total + '</span>';
+            html += '</div>';
+            html += '<span class="font-sm text-muted">' + p.fecha + ' · ' + p.items_count + ' items' + empleado + '</span>';
+            html += '</div>';
+            html += '<div class="card-body" style="padding:12px">';
+            p.items.forEach(i => {
+                html += '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)">';
+                html += '<span>' + i.producto + ' x' + i.cantidad;
+                if (i.silla) html += ' <span class="font-sm text-muted">(silla ' + i.silla + ')</span>';
+                html += '</span>';
+                html += '<strong>$' + i.subtotal + '</strong>';
+                html += '</div>';
+            });
+            html += '</div></div>';
+        });
+
+        container.innerHTML = html;
+        document.getElementById('totalGeneral').textContent = '$' + totalG;
+    } catch(e) {
+        container.innerHTML = '<div class="text-center text-danger">Error cargando mesas cerradas</div>';
+    }
+}
+
+loadCerradas();
+</script>
+{% endblock %}

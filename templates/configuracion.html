@@ -1,0 +1,1162 @@
+{% extends "base.html" %}
+{% block title %}Configuración - Time for Events{% endblock %}
+{% block page_title %}Configuración{% endblock %}
+
+{% block content %}
+<div class="tabs" id="configTabs">
+    <div class="tab active" data-tab="datos" onclick="switchTab('datos', this)">🏪 Datos del Negocio</div>
+    <div class="tab" data-tab="empleados" onclick="switchTab('empleados', this)">👥 Colaboradores</div>
+    <div class="tab" data-tab="usuarios" onclick="switchTab('usuarios', this)">🔐 Gestión Usuarios</div>
+    <div class="tab" data-tab="menu" onclick="switchTab('menu', this)">📋 Carta / Menú</div>
+    <div class="tab" data-tab="mesas" onclick="switchTab('mesas', this)">🪑 Mesas</div>
+    <div class="tab" data-tab="qr" onclick="switchTab('qr', this)">📱 QR</div>
+    <div class="tab" data-tab="tema" onclick="switchTab('tema', this)">🎨 Tema</div>
+</div>
+
+<!-- DATOS DEL NEGOCIO -->
+<div class="tab-content active" id="tab-datos">
+    <div class="card card-datos-negocio">
+        <div class="card-header"><h3>Datos del Negocio</h3></div>
+        <div class="card-body">
+            <form id="formSucursal" enctype="multipart/form-data" onsubmit="guardarSucursal(event)">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Nombre del Establecimiento (opcional)</label>
+                        <input type="text" class="form-control" name="nombre" value="{{ sucursal.nombre or '' }}">
+                    </div>
+                    <div class="form-group">
+                        <label>Logo / Foto</label>
+                        <input type="file" class="form-control" name="logo" accept="image/*">
+                        {% if sucursal.logo %}
+                        <div class="logo-preview-box mt-10">
+                            <img src="{{ url_for('uploaded_file', filename=sucursal.logo) }}" alt="Logo del negocio">
+                        </div>
+                        <small class="text-muted">Si el logo es blanco, se muestra sobre un fondo suave para que se vea bien.</small>
+                        {% else %}
+                        <div class="logo-preview-box logo-preview-empty mt-10">
+                            <span>Vista previa del logo</span>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Dirección</label>
+                        <input type="text" class="form-control" name="direccion" value="{{ sucursal.direccion or '' }}">
+                    </div>
+                    <div class="form-group">
+                        <label>Teléfono</label>
+                        <input type="text" class="form-control" name="telefono" value="{{ sucursal.telefono or '' }}">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Email</label>
+                        <input type="email" class="form-control" name="email" value="{{ sucursal.email or '' }}">
+                        <label style="font-weight:400;font-size:0.8rem;display:flex;gap:6px;align-items:center;margin-top:8px">
+                            <input type="checkbox" name="mostrar_email" {% if sucursal.mostrar_email != False %}checked{% endif %}>
+                            Mostrar el email en el portal
+                        </label>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Reseña del negocio (se muestra en el portal de clientes)</label>
+                    <textarea class="form-control" name="resena" rows="3" placeholder="Ej: Salón de eventos, meriendas y celebraciones...">{{ sucursal.resena or '' }}</textarea>
+                </div>
+                <h4 style="margin:15px 0 10px;font-size:0.9rem">Horarios por día</h4>
+                {% set horarios_cfg = sucursal.horarios|loads %}
+                {% for dia, etiqueta in [('lunes','Lunes'),('martes','Martes'),('miercoles','Miércoles'),('jueves','Jueves'),('viernes','Viernes'),('sabado','Sábado'),('domingo','Domingo')] %}
+                {% set h = horarios_cfg.get(dia, {}) %}
+                <div class="form-row" style="align-items:center;margin-bottom:8px">
+                    <div class="form-group" style="min-width:90px;flex:0 0 90px;margin-bottom:0">
+                        <label style="margin-bottom:0">{{ etiqueta }}</label>
+                    </div>
+                    <div class="form-group" style="flex:0 0 auto;margin-bottom:0">
+                        <label style="font-weight:400;font-size:0.8rem;display:flex;gap:6px;align-items:center;margin-bottom:0">
+                            <input type="checkbox" name="horario_{{ dia }}_abierto" {% if h.get('abierto', True) %}checked{% endif %}> Abierto
+                        </label>
+                    </div>
+                    <div class="form-group" style="margin-bottom:0">
+                        <input type="time" class="form-control" name="horario_{{ dia }}_apertura" value="{{ h.get('apertura', '08:00') }}">
+                    </div>
+                    <div class="form-group" style="margin-bottom:0">
+                        <input type="time" class="form-control" name="horario_{{ dia }}_cierre" value="{{ h.get('cierre', '22:00') }}">
+                    </div>
+                </div>
+                {% endfor %}
+                <h4 style="margin:15px 0 10px;font-size:0.9rem">Redes Sociales</h4>
+                <p style="margin:0 0 10px;font-size:0.78rem;color:var(--text-muted)">Tildá cada red que querés mostrar en el portal. Si la destildás, el enlace se conserva pero no se muestra.</p>
+                {% set redes = sucursal.redes_sociales|loads %}
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Facebook</label>
+                        <input type="text" class="form-control" name="facebook" value="{{ redes.get('facebook', '') }}">
+                        <label style="font-weight:400;font-size:0.8rem;display:flex;gap:6px;align-items:center;margin-top:8px">
+                            <input type="checkbox" name="mostrar_facebook" {% if sucursal.mostrar_facebook != False %}checked{% endif %}>
+                            Mostrar Facebook en el portal
+                        </label>
+                    </div>
+                    <div class="form-group">
+                        <label>Instagram</label>
+                        <input type="text" class="form-control" name="instagram" value="{{ redes.get('instagram', '') }}">
+                        <label style="font-weight:400;font-size:0.8rem;display:flex;gap:6px;align-items:center;margin-top:8px">
+                            <input type="checkbox" name="mostrar_instagram" {% if sucursal.mostrar_instagram != False %}checked{% endif %}>
+                            Mostrar Instagram en el portal
+                        </label>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Twitter / X</label>
+                    <input type="text" class="form-control" name="twitter" value="{{ redes.get('twitter', '') }}">
+                    <label style="font-weight:400;font-size:0.8rem;display:flex;gap:6px;align-items:center;margin-top:8px">
+                        <input type="checkbox" name="mostrar_twitter" {% if sucursal.mostrar_twitter != False %}checked{% endif %}>
+                        Mostrar Twitter / X en el portal
+                    </label>
+                </div>
+                <button type="submit" class="btn btn-primary mt-10">Guardar Cambios</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- COLABORADORES -->
+<div class="tab-content" id="tab-empleados">
+    <div class="card mb-20">
+        <div class="card-header">
+            <h3>Registrar Colaborador</h3>
+            <button class="btn btn-primary btn-sm" onclick="openModal('modalEmpleado')">➕ Nuevo</button>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table>
+                    <thead>
+                        <tr><th>Nombre</th><th>DNI</th><th>Cargo</th><th>Legajo</th><th>Teléfono</th><th>Estado</th><th>Acciones</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for emp in empleados %}
+                        <tr>
+                            <td><strong>{{ emp.nombre }} {{ emp.apellido }}</strong></td>
+                            <td>{{ emp.dni }}</td>
+                            <td>{{ emp.cargo or '-' }}</td>
+                            <td>{{ emp.legajo or '-' }}</td>
+                            <td>{{ emp.telefono or '-' }}</td>
+                            <td><span class="badge badge-success">Activo</span></td>
+                            <td>
+                                <button class="btn btn-outline btn-sm" onclick="editarEmpleado({{ emp.id }})">✏️</button>
+                                <button class="btn btn-danger btn-sm" onclick="eliminarEmpleado({{ emp.id }})">🗑️</button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- USUARIOS -->
+<div class="tab-content" id="tab-usuarios">
+    <div class="card mb-20">
+        <div class="card-header">
+            <h3>Gestión de Usuarios</h3>
+            <button class="btn btn-primary btn-sm" onclick="openModal('modalNuevoUsuario')">➕ Nuevo Usuario</button>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table>
+                    <thead>
+                        <tr><th>Usuario</th><th>Rol</th><th>Colaborador</th><th>Estado</th><th>Acciones</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for u in usuarios %}
+                        <tr>
+                            <td><strong>{{ u.username }}</strong></td>
+                            <td>
+                                <select id="rol-{{ u.id }}" class="form-control" style="width:120px" onchange="editarRol({{ u.id }}, this.value)">
+                                    <option value="admin" {{ 'selected' if u.rol == 'admin' }}>Admin</option>
+                                    <option value="empleado" {{ 'selected' if u.rol == 'empleado' }}>Colaborador</option>
+                                </select>
+                            </td>
+                            <td>{{ u.empleado.nombre ~ ' ' ~ u.empleado.apellido if u.empleado else '-' }}</td>
+                            <td>
+                                <select id="activo-{{ u.id }}" class="form-control" style="width:120px" onchange="editarActivo({{ u.id }}, this.value)">
+                                    <option value="1" {{ 'selected' if u.activo }}>Activo</option>
+                                    <option value="0" {{ 'selected' if not u.activo }}>Inactivo</option>
+                                </select>
+                            </td>
+                            <td>
+                                <button class="btn btn-outline btn-sm" onclick="editarUsuario({{ u.id }})">✏️</button>
+                                <button class="btn btn-danger btn-sm" onclick="eliminarUsuario({{ u.id }})">🗑️</button>
+                                <button class="btn btn-warning btn-sm" onclick="blanquearPassword({{ u.id }})">🔑 Blanquear</button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Nuevo Usuario -->
+<div class="modal-overlay" id="modalNuevoUsuario">
+    <div class="modal" style="max-width:400px">
+        <div class="modal-header">
+            <h3>Nuevo Usuario</h3>
+            <button class="modal-close" onclick="closeModal('modalNuevoUsuario')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label>Nombre de usuario</label>
+                <input type="text" class="form-control" id="nuevoUsername" placeholder="ej: juan123">
+            </div>
+            <div class="form-group">
+                <label>Asociar a colaborador (opcional)</label>
+                <select class="form-control" id="nuevoEmpleado">
+                    <option value="">Sin colaborador asociado</option>
+                    {% for e in empleados %}
+                    <option value="{{ e.id }}">{{ e.nombre }} {{ e.apellido }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <p class="text-muted font-sm">Contraseña por defecto: 123456 (debe cambiarla al ingresar)</p>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="closeModal('modalNuevoUsuario')">Cancelar</button>
+            <button class="btn btn-primary" onclick="crearUsuario()">Crear</button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Editar Usuario -->
+<div class="modal-overlay" id="modalEditarUsuario">
+    <div class="modal" style="max-width:400px">
+        <div class="modal-header">
+            <h3>Editar Usuario</h3>
+            <button class="modal-close" onclick="closeModal('modalEditarUsuario')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <input type="hidden" id="editarUsuarioId">
+            <div class="form-group">
+                <label>Nombre de usuario</label>
+                <input type="text" class="form-control" id="editarUsername" maxlength="100">
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="closeModal('modalEditarUsuario')">Cancelar</button>
+            <button class="btn btn-primary" onclick="guardarUsuarioEditar()">Guardar</button>
+        </div>
+    </div>
+</div>
+
+<!-- CARTA / MENÚ -->
+<div class="tab-content" id="tab-menu">
+    <div class="card mb-20">
+        <div class="card-header">
+            <h3>Categorías</h3>
+            <button class="btn btn-primary btn-sm" onclick="openModal('modalCategoria')">➕ Nueva Categoría</button>
+        </div>
+        <div class="card-body">
+            <div style="display:flex;flex-wrap:wrap;gap:10px">
+                {% for cat in categorias %}
+                <div class="badge badge-primary" style="padding:8px 15px;font-size:0.85rem;display:flex;align-items:center;gap:8px">
+                    {{ cat.nombre }} ({{ cat.productos|length }})
+                    <button class="btn btn-danger btn-sm" style="padding:2px 6px" onclick="eliminarCategoria({{ cat.id }})">✕</button>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <h3>Productos</h3>
+            <button class="btn btn-primary btn-sm" onclick="abrirModalProducto()">➕ Nuevo Producto</button>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table>
+                    <thead>
+                        <tr><th>Producto</th><th>Categoría</th><th>Precio</th><th>Stock</th><th>Estado</th><th>Acciones</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for prod in productos %}
+                        <tr>
+                            <td>
+                                <div style="display:flex;align-items:center;gap:10px">
+                                    {% if prod.imagen %}
+                                    <img src="{{ url_for('uploaded_file', filename=prod.imagen) }}" alt="{{ prod.nombre }}" style="width:48px;height:48px;object-fit:cover;border-radius:8px;border:1px solid var(--border)">
+                                    {% else %}
+                                    <div style="width:48px;height:48px;border-radius:8px;border:1px dashed var(--border);display:flex;align-items:center;justify-content:center;font-size:1.2rem;background:var(--bg)">☕</div>
+                                    {% endif %}
+                                    <div>
+                                        <strong>{{ prod.nombre }}</strong>
+                                        {% if prod.descripcion %}<div class="font-sm text-muted" style="max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ prod.descripcion }}</div>{% endif %}
+                                    </div>
+                                </div>
+                            </td>
+                            <td>{{ prod.categoria.nombre if prod.categoria else '-' }}</td>
+                            <td>${{ prod.precio }}</td>
+                            <td>{{ prod.stock }} {{ prod.unidad_medida }}</td>
+                            <td><span class="badge {{ 'badge-success' if prod.activo else 'badge-danger' }}">{{ 'Activo' if prod.activo else 'Inactivo' }}</span></td>
+                            <td>
+                                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                                    <button class="btn btn-outline btn-sm" onclick='editarProducto({{ prod.id }}, {{ prod.nombre|tojson }}, {{ (prod.descripcion or "")|tojson }}, {{ prod.categoria_id or 0 }}, {{ prod.precio }}, {{ prod.stock }}, {{ (prod.unidad_medida or "unidad")|tojson }}, {{ (prod.imagen or "")|tojson }}, {{ 1 if prod.activo else 0 }})'>✏️</button>
+                                    <button class="btn btn-danger btn-sm" onclick="eliminarProducto({{ prod.id }})">🗑️</button>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MESAS -->
+<div class="tab-content" id="tab-mesas">
+    <div style="display:grid;grid-template-columns:1fr 320px;gap:20px">
+        <div class="card">
+            <div class="card-header">
+                <h3>Croquis del Local</h3>
+                <div style="display:flex;gap:8px">
+                    <button class="btn btn-primary btn-sm" onclick="agregarMesaNueva()">➕ Mesa</button>
+                    <button class="btn btn-success btn-sm" onclick="guardarLayout()">💾 Guardar Todo</button>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="floor-plan" id="floorPlan" style="min-height:450px">
+                    {% for mesa in mesas %}
+                    {% set sillas_list = mesa.sillas|fromjson %}
+                    <div class="mesa-element" id="mesa-el-{{ mesa.id }}"
+                         style="left:{{ mesa.pos_x }}px;top:{{ mesa.pos_y }}px"
+                         data-id="{{ mesa.id }}" data-numero="{{ mesa.numero }}" data-capacidad="{{ mesa.capacidad }}" data-forma="{{ mesa.forma }}" data-sillas='{{ mesa.sillas|default("[]") }}'>
+                        {% for silla in sillas_list %}
+                        <div class="silla" style="left:{{ silla.x + 50 }}px;top:{{ silla.y + 40 }}px" title="Silla {{ silla.id }}">
+                            {{ silla.id }}
+                        </div>
+                        {% endfor %}
+                        <div class="mesa-shape {{ mesa.forma }} {{ 'ocupada' if mesa.ocupada }}" ondblclick="editarMesa({{ mesa.id }})">
+                            <span class="mesa-numero">{{ mesa.nombre or mesa.numero }}</span>
+                            <span class="mesa-cap">{{ mesa.capacidad }} personas · {{ sillas_list|length }} sillas</span>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <div>
+            <div class="card mb-20">
+                <div class="card-header"><h3>Propiedades</h3></div>
+                <div class="card-body">
+                    <p class="font-sm text-muted mb-10">Hacé doble clic en una mesa para editar sus propiedades.</p>
+                    <div class="form-group">
+                        <label>Forma por defecto</label>
+                        <select class="form-control" id="formaMesa">
+                            <option value="rectangular">Rectangular</option>
+                            <option value="cuadrada">Cuadrada</option>
+                            <option value="circulo">Redonda</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card mb-20" id="mesaEditorPanel" style="display:none">
+                <div class="card-header"><h3>Editar Mesa</h3></div>
+                <div class="card-body">
+                    <input type="hidden" id="editMesaId">
+                    <div class="form-group"><label>Nombre / Número</label><input type="text" class="form-control" id="editMesaNombre"></div>
+                    <div class="form-row">
+                        <div class="form-group"><label>Capacidad</label><input type="number" class="form-control" id="editMesaCap" min="1" max="30" onchange="regenerarSillas()"></div>
+                        <div class="form-group"><label>Forma</label>
+                            <select class="form-control" id="editMesaForma">
+                                <option value="rectangular">Rectangular</option>
+                                <option value="cuadrada">Cuadrada</option>
+                                <option value="circulo">Redonda</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-group"><label>Sillas (A, B, C...)</label><div id="sillasPreview" style="display:flex;flex-wrap:wrap;gap:6px"></div></div>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
+                        <button class="btn btn-success btn-sm" onclick="aplicarEdicionMesa()">Aplicar</button>
+                        <button class="btn btn-danger btn-sm" onclick="eliminarMesaActual()">🗑️ Eliminar</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header"><h3>Mesas ({{ mesas|length }})</h3></div>
+                <div class="card-body" style="max-height:200px;overflow-y:auto">
+                    {% for mesa in mesas %}
+                    <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)">
+                        <span style="font-size:0.85rem"><strong>{{ mesa.nombre or mesa.numero }}</strong> <span class="text-muted">· {{ mesa.capacidad }}p</span></span>
+                        <button class="btn btn-danger btn-sm" style="padding:2px 6px" onclick="eliminarMesaDB({{ mesa.id }})">✕</button>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+<!-- QR -->
+<div class="tab-content" id="tab-qr">
+    <div class="card">
+        <div class="card-header"><h3>QR de carta o portal</h3></div>
+        <div class="card-body text-center">
+            <p class="text-muted mb-20">Código QR para cualquier tipo de información.</p>
+            <div id="qrContainer" style="margin:20px auto"></div>
+            <button class="btn btn-primary mt-10" onclick="generarQR()">🔄 Generar QR</button>
+            <button class="btn btn-success mt-10" onclick="descargarQR()">📥 Descargar QR</button>
+        </div>
+    </div>
+</div>
+
+<!-- TEMA -->
+<div class="tab-content" id="tab-tema">
+    <div class="card">
+        <div class="card-header"><h3>Apariencia</h3></div>
+        <div class="card-body">
+            <div style="display:flex;gap:15px">
+                <div style="flex:1;padding:20px;border:2px solid var(--border);border-radius:12px;cursor:pointer;text-align:center" onclick="setTheme('light')">
+                    <div style="font-size:2rem;margin-bottom:10px">☀️</div>
+                    <strong>Modo Claro</strong>
+                </div>
+                <div style="flex:1;padding:20px;border:2px solid var(--border);border-radius:12px;cursor:pointer;text-align:center;background:#1A1210;color:#F5E6D3" onclick="setTheme('dark')">
+                    <div style="font-size:2rem;margin-bottom:10px">🌙</div>
+                    <strong>Modo Oscuro</strong>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODALS -->
+<div class="modal-overlay" id="modalEmpleado">
+    <div class="modal">
+        <div class="modal-header"><h3 id="modalEmpleadoTitle">Registrar Colaborador</h3><button class="modal-close" onclick="closeModal('modalEmpleado')">&times;</button></div>
+        <div class="modal-body">
+            <input type="hidden" id="empEditId">
+            <div class="form-row">
+                <div class="form-group"><label>Nombre *</label><input type="text" class="form-control" id="empNombre"></div>
+                <div class="form-group"><label>Apellido *</label><input type="text" class="form-control" id="empApellido"></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label>DNI *</label><input type="text" class="form-control" id="empDni"></div>
+                <div class="form-group"><label>Legajo</label><input type="text" class="form-control" id="empLegajo"></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label>Cargo</label><input type="text" class="form-control" id="empCargo"></div>
+                <div class="form-group"><label>Teléfono</label><input type="text" class="form-control" id="empTelefono"></div>
+            </div>
+            <div class="form-group"><label>Tel. Emergencia</label><input type="text" class="form-control" id="empTelEmergencia"></div>
+            <div class="form-group"><label>Foto</label><input type="file" class="form-control" id="empFoto" accept="image/*"></div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="closeModal('modalEmpleado')">Cancelar</button>
+            <button class="btn btn-primary" onclick="guardarEmpleado()">Guardar</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="modalCategoria">
+    <div class="modal" style="max-width:400px">
+        <div class="modal-header"><h3>Nueva Categoría</h3><button class="modal-close" onclick="closeModal('modalCategoria')">&times;</button></div>
+        <div class="modal-body">
+            <div class="form-group"><label>Nombre</label><input type="text" class="form-control" id="catNombre"></div>
+            <div class="form-group"><label>Orden</label><input type="number" class="form-control" id="catOrden" value="0"></div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="closeModal('modalCategoria')">Cancelar</button>
+            <button class="btn btn-primary" onclick="crearCategoria()">Crear</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="modalProducto">
+    <div class="modal">
+        <div class="modal-header"><h3 id="modalProductoTitle">Nuevo Producto</h3><button class="modal-close" onclick="closeModal('modalProducto')">&times;</button></div>
+        <div class="modal-body">
+            <input type="hidden" id="prodId">
+            <div class="form-group"><label>Nombre *</label><input type="text" class="form-control" id="prodNombre"></div>
+            <div class="form-group"><label>Descripción</label><textarea class="form-control" id="prodDescripcion" rows="2" placeholder="Descripción breve para la carta"></textarea></div>
+            <div class="form-row">
+                <div class="form-group"><label>Categoría</label>
+                    <select class="form-control" id="prodCategoria">
+                        {% for cat in categorias %}<option value="{{ cat.id }}">{{ cat.nombre }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="form-group"><label>Precio *</label><input type="number" class="form-control" id="prodPrecio" step="0.01" min="0"></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label>Stock</label><input type="number" class="form-control" id="prodStock" value="0" step="0.01"></div>
+                <div class="form-group"><label>Unidad</label>
+                    <select class="form-control" id="prodUnidad">
+                        <option value="unidad">Unidad</option>
+                        <option value="kg">Kg</option>
+                        <option value="litro">Litro</option>
+                        <option value="gramo">Gramo</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>Imagen del producto</label>
+                <input type="file" class="form-control" id="prodImagen" accept="image/*">
+                <div id="prodImagenPreviewWrap" style="margin-top:10px;display:none">
+                    <img id="prodImagenPreview" src="" alt="Vista previa" style="max-width:160px;max-height:120px;object-fit:cover;border-radius:10px;border:1px solid var(--border)">
+                    <div style="margin-top:8px">
+                        <label style="font-size:0.8rem;display:flex;gap:6px;align-items:center"><input type="checkbox" id="prodEliminarImagen"> Quitar imagen actual</label>
+                    </div>
+                </div>
+            </div>
+            <div class="form-group" id="prodActivoWrap" style="display:none">
+                <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="prodActivo" checked> Producto activo en carta</label>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="closeModal('modalProducto')">Cancelar</button>
+            <button class="btn btn-primary" id="btnGuardarProducto" onclick="guardarProducto()">Crear</button>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+const CONFIG_TABS = ['datos', 'empleados', 'usuarios', 'menu', 'mesas', 'qr', 'tema'];
+
+function activarTabConfig(name) {
+    if (!CONFIG_TABS.includes(name)) name = 'datos';
+    document.querySelectorAll('#configTabs .tab').forEach(function(t) {
+        t.classList.toggle('active', t.dataset.tab === name);
+    });
+    CONFIG_TABS.forEach(function(tab) {
+        const el = document.getElementById('tab-' + tab);
+        if (el) el.classList.toggle('active', tab === name);
+    });
+    try { sessionStorage.setItem('configTabActiva', name); } catch (e) {}
+    if (history.replaceState) history.replaceState(null, '', '#' + name);
+}
+
+function switchTab(name) {
+    activarTabConfig(name);
+}
+
+function restaurarTabConfig() {
+    let name = (location.hash || '').replace(/^#/, '').replace(/^tab-/, '');
+    if (!CONFIG_TABS.includes(name)) {
+        try { name = sessionStorage.getItem('configTabActiva') || 'datos'; }
+        catch (e) { name = 'datos'; }
+    }
+    activarTabConfig(name);
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', restaurarTabConfig);
+} else {
+    restaurarTabConfig();
+}
+
+async function guardarEmpleado() {
+    const editId = document.getElementById('empEditId').value;
+    const payload = {
+        nombre: document.getElementById('empNombre').value.trim(),
+        apellido: document.getElementById('empApellido').value.trim(),
+        dni: document.getElementById('empDni').value.trim(),
+        legajo: document.getElementById('empLegajo').value,
+        cargo: document.getElementById('empCargo').value,
+        telefono: document.getElementById('empTelefono').value,
+        telefono_emergencia: document.getElementById('empTelEmergencia').value
+    };
+    try {
+        if (editId) {
+            const res = await fetch('/api/empleado/' + editId, { method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload) });
+            const data = await res.json();
+            if (!data.success) { alert(data.error || 'Error'); return; }
+        } else {
+            const fd = new FormData();
+            fd.append('nombre', payload.nombre);
+            fd.append('apellido', payload.apellido);
+            fd.append('dni', payload.dni);
+            fd.append('legajo', payload.legajo);
+            fd.append('cargo', payload.cargo);
+            fd.append('telefono', payload.telefono);
+            fd.append('telefono_emergencia', payload.telefono_emergencia);
+            const foto = document.getElementById('empFoto').files[0];
+            if (foto) fd.append('foto', foto);
+            const res = await fetch('/api/empleado', { method: 'POST', body: fd });
+            const data = await res.json();
+            if (!data.success) { alert(data.error || 'Error'); return; }
+        }
+        location.reload();
+    } catch (e) { alert('Error de conexión'); }
+}
+
+async function editarEmpleado(id) {
+    try {
+        const res = await fetch('/api/empleado/' + id);
+        const emp = await res.json();
+        document.getElementById('empEditId').value = id;
+        document.getElementById('modalEmpleadoTitle').textContent = 'Editar Colaborador';
+        document.getElementById('empNombre').value = emp.nombre || '';
+        document.getElementById('empApellido').value = emp.apellido || '';
+        document.getElementById('empDni').value = emp.dni || '';
+        document.getElementById('empLegajo').value = emp.legajo || '';
+        document.getElementById('empCargo').value = emp.cargo || '';
+        document.getElementById('empTelefono').value = emp.telefono || '';
+        document.getElementById('empTelEmergencia').value = emp.telefono_emergencia || '';
+        openModal('modalEmpleado');
+    } catch (e) { alert('Error cargando colaborador'); }
+}
+
+async function eliminarEmpleado(id) {
+    if (!confirm('¿Eliminar este colaborador?')) return;
+    try {
+        const res = await fetch(`/api/empleado/${id}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (!data.success) { alert(data.error || 'No se pudo eliminar el colaborador'); return; }
+        location.reload();
+    } catch (e) { alert('Error de conexión'); }
+}
+
+async function blanquearPassword(id) {
+    if (!confirm('¿Blanquear contraseña? La nueva contraseña será 123456')) return;
+    const res = await fetch(`/api/usuario/${id}/blanquear`, { method: 'POST' });
+    const data = await res.json();
+    if (data.success) alert('Contraseña blanqueada a: 123456');
+    else alert(data.error || 'No se pudo blanquear la contraseña');
+}
+
+async function editarRol(id, rol) {
+    const res = await fetch(`/api/usuario/${id}/editar`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ rol })
+    });
+    const data = await res.json();
+    if (!data.success) alert('Error actualizando rol');
+}
+
+async function editarActivo(id, activo) {
+    const res = await fetch(`/api/usuario/${id}/editar`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ activo: activo === '1' })
+    });
+    const data = await res.json();
+    if (!data.success) alert('Error actualizando estado');
+}
+
+async function crearUsuario() {
+    const username = document.getElementById('nuevoUsername').value.trim();
+    const empleado_id = document.getElementById('nuevoEmpleado').value;
+    if (!username) { alert('Ingresá un nombre de usuario'); return; }
+    const res = await fetch('/api/usuario/crear', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ username, empleado_id: empleado_id || null })
+    });
+    const data = await res.json();
+    if (data.success) {
+        closeModal('modalNuevoUsuario');
+        location.reload();
+    } else {
+        alert(data.error || 'Error creando usuario');
+    }
+}
+
+async function crearCategoria() {
+    try {
+        const res = await fetch('/api/categoria', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ nombre: document.getElementById('catNombre').value, orden: parseInt(document.getElementById('catOrden').value) })
+        });
+        const data = await res.json();
+        if (data.success) location.reload();
+        else alert(data.error || 'No se pudo crear la categoría');
+    } catch (e) { alert('Error de conexión'); }
+}
+
+async function eliminarCategoria(id) {
+    if (!confirm('¿Eliminar esta categoría?')) return;
+    try {
+        const res = await fetch(`/api/categoria/${id}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (!data.success) { alert(data.error || 'No se pudo eliminar la categoría'); return; }
+        location.reload();
+    } catch (e) { alert('Error de conexión'); }
+}
+
+function abrirModalProducto() {
+    document.getElementById('prodId').value = '';
+    document.getElementById('modalProductoTitle').textContent = 'Nuevo Producto';
+    document.getElementById('btnGuardarProducto').textContent = 'Crear';
+    document.getElementById('prodNombre').value = '';
+    document.getElementById('prodDescripcion').value = '';
+    document.getElementById('prodPrecio').value = '';
+    document.getElementById('prodStock').value = '0';
+    document.getElementById('prodUnidad').value = 'unidad';
+    document.getElementById('prodImagen').value = '';
+    document.getElementById('prodImagenPreview').src = '';
+    document.getElementById('prodImagenPreviewWrap').style.display = 'none';
+    document.getElementById('prodEliminarImagen').checked = false;
+    document.getElementById('prodActivoWrap').style.display = 'none';
+    document.getElementById('prodActivo').checked = true;
+    const firstCat = document.querySelector('#prodCategoria option');
+    if (firstCat) document.getElementById('prodCategoria').value = firstCat.value;
+    openModal('modalProducto');
+}
+
+function editarProducto(id, nombre, descripcion, categoriaId, precio, stock, unidad, imagen, activo) {
+    document.getElementById('prodId').value = id;
+    document.getElementById('modalProductoTitle').textContent = 'Editar Producto';
+    document.getElementById('btnGuardarProducto').textContent = 'Guardar cambios';
+    document.getElementById('prodNombre').value = nombre || '';
+    document.getElementById('prodDescripcion').value = descripcion || '';
+    document.getElementById('prodCategoria').value = categoriaId || '';
+    document.getElementById('prodPrecio').value = precio ?? '';
+    document.getElementById('prodStock').value = stock ?? 0;
+    document.getElementById('prodUnidad').value = unidad || 'unidad';
+    document.getElementById('prodImagen').value = '';
+    document.getElementById('prodEliminarImagen').checked = false;
+    document.getElementById('prodActivoWrap').style.display = 'block';
+    document.getElementById('prodActivo').checked = !!activo;
+    if (imagen) {
+        document.getElementById('prodImagenPreview').src = '/uploads/' + imagen;
+        document.getElementById('prodImagenPreviewWrap').style.display = 'block';
+    } else {
+        document.getElementById('prodImagenPreview').src = '';
+        document.getElementById('prodImagenPreviewWrap').style.display = 'none';
+    }
+    openModal('modalProducto');
+}
+
+document.getElementById('prodImagen').addEventListener('change', function(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(ev) {
+        document.getElementById('prodImagenPreview').src = ev.target.result;
+        document.getElementById('prodImagenPreviewWrap').style.display = 'block';
+        document.getElementById('prodEliminarImagen').checked = false;
+    };
+    reader.readAsDataURL(file);
+});
+
+async function guardarProducto() {
+    const id = document.getElementById('prodId').value;
+    const nombre = document.getElementById('prodNombre').value.trim();
+    const precio = document.getElementById('prodPrecio').value;
+    if (!nombre) { alert('Ingresá el nombre del producto'); return; }
+    if (precio === '' || isNaN(parseFloat(precio))) { alert('Ingresá un precio válido'); return; }
+
+    const fd = new FormData();
+    fd.append('nombre', nombre);
+    fd.append('descripcion', document.getElementById('prodDescripcion').value.trim());
+    fd.append('categoria_id', document.getElementById('prodCategoria').value);
+    fd.append('precio', precio);
+    fd.append('stock', document.getElementById('prodStock').value || 0);
+    fd.append('unidad_medida', document.getElementById('prodUnidad').value);
+    fd.append('activo', document.getElementById('prodActivo').checked ? '1' : '0');
+    if (document.getElementById('prodEliminarImagen').checked) fd.append('eliminar_imagen', '1');
+    const img = document.getElementById('prodImagen').files[0];
+    if (img) fd.append('imagen', img);
+
+    const url = id ? '/api/producto/' + id : '/api/producto';
+    const res = await fetch(url, { method: 'POST', body: fd });
+    const data = await res.json();
+    if (data.success) location.reload();
+    else alert(data.error || 'Error guardando producto');
+}
+
+async function eliminarProducto(id) {
+    if (!confirm('¿Eliminar este producto?')) return;
+    try {
+        const res = await fetch(`/api/producto/${id}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (!data.success) { alert(data.error || 'No se pudo eliminar el producto'); return; }
+        location.reload();
+    } catch (e) { alert('Error de conexión'); }
+}
+
+
+async function generarQR() {
+    try {
+        const res = await fetch('/api/qr-generar');
+        const data = await res.json();
+        document.getElementById('qrContainer').innerHTML = `<img src="${data.qr}" style="max-width:300px;border:1px solid var(--border);border-radius:12px;padding:10px;background:white">`;
+    } catch(e) { alert('Error generando QR'); }
+}
+
+async function descargarQR() {
+    const img = document.querySelector('#qrContainer img');
+    if (!img) { alert('Primero genera el QR'); return; }
+    const a = document.createElement('a');
+    a.href = img.src;
+    a.download = 'qr_ingreso_salida.png';
+    a.click();
+}
+
+async function guardarSucursal(e) {
+    e.preventDefault();
+    const form = document.getElementById('formSucursal');
+    const fd = new FormData(form);
+    try {
+        const res = await fetch('/configuracion/sucursal', {
+            method: 'POST',
+            body: fd
+        });
+        const data = await res.json();
+        if (data.success) {
+            const nombre = fd.get('nombre');
+            const sidebarH2 = document.querySelector('.sidebar-header h2');
+            const nombreTxt = (nombre || '').trim();
+            if (sidebarH2) {
+                if (nombreTxt) {
+                    sidebarH2.textContent = nombre;
+                    sidebarH2.parentElement.style.display = '';
+                } else {
+                    sidebarH2.parentElement.style.display = 'none';
+                }
+            }
+            const logoFile = fd.get('logo');
+            if (logoFile && logoFile.size > 0) {
+                const reader = new FileReader();
+                reader.onload = function(ev) {
+                    const logoDiv = document.querySelector('.sidebar-logo');
+                    if (logoDiv) {
+                        logoDiv.innerHTML = '<img src="' + ev.target.result + '" style="width:110px;height:110px;object-fit:contain">';
+                    }
+                    const configImg = document.querySelector('#tab-datos .mt-10 img');
+                    if (configImg) configImg.src = ev.target.result;
+                };
+                reader.readAsDataURL(logoFile);
+            }
+            let msg = document.getElementById('guardarMsg');
+            if (!msg) {
+                msg = document.createElement('div');
+                msg.id = 'guardarMsg';
+                msg.className = 'alert alert-success';
+                msg.style.marginTop = '10px';
+                form.parentNode.insertBefore(msg, form.nextSibling);
+            }
+            msg.textContent = 'Guardado correctamente';
+            msg.style.display = 'block';
+            setTimeout(() => { msg.style.display = 'none'; }, 3000);
+        }
+    } catch(err) {
+        alert('Error de conexión');
+    }
+}
+
+function setTheme(theme) {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('theme', theme);
+}
+
+let mesaCounter = {{ mesas|length + 1 }};
+let editingMesaEl = null;
+
+function getMesaSize(capacity) {
+    if (capacity <= 4) return { w: 100, h: 70 };
+    if (capacity <= 6) return { w: 130, h: 90 };
+    if (capacity <= 8) return { w: 160, h: 110 };
+    if (capacity <= 10) return { w: 190, h: 130 };
+    return { w: 220, h: 150 };
+}
+
+function resizeMesaForChairs(el) {
+    const cap = parseInt(el.dataset.capacidad) || 4;
+    const size = getMesaSize(cap);
+    el.style.width = size.w + 'px';
+    el.style.height = size.h + 'px';
+    el.style.minWidth = size.w + 'px';
+    el.style.minHeight = size.h + 'px';
+}
+
+function generateChairs(capacity, mw, mh) {
+    const chairs = [];
+    const width = mw || 100, height = mh || 70;
+    for (let i = 0; i < capacity; i++) {
+        const angle = (2 * Math.PI * i / capacity) - Math.PI / 2;
+        const rx = width / 2 + 20;
+        const ry = height / 2 + 20;
+        const x = Math.round(Math.cos(angle) * rx);
+        const y = Math.round(Math.sin(angle) * ry);
+        chairs.push({ id: String.fromCharCode(65 + i), x: x, y: y });
+    }
+    return chairs;
+}
+
+function renderChairsOnElement(el) {
+    el.querySelectorAll('.silla').forEach(s => s.remove());
+    const chairs = JSON.parse(el.dataset.sillas || '[]');
+    const w = el.offsetWidth || 100;
+    const h = el.offsetHeight || 70;
+    chairs.forEach(c => {
+        const div = document.createElement('div');
+        div.className = 'silla';
+        div.style.left = (c.x + w / 2) + 'px';
+        div.style.top = (c.y + h / 2) + 'px';
+        div.title = 'Silla ' + c.id;
+        div.textContent = c.id;
+        div.dataset.sillaId = c.id;
+        div.style.cursor = 'grab';
+        div.addEventListener('dblclick', function(e) {
+            e.stopPropagation();
+            const sillaId = this.dataset.sillaId;
+            const newX = prompt('Posición X de la silla ' + sillaId + ' (relativo a la mesa):', c.x);
+            if (newX === null) return;
+            const newY = prompt('Posición Y de la silla ' + sillaId + ' (relativo a la mesa):', c.y);
+            if (newY === null) return;
+            c.x = parseInt(newX) || 0;
+            c.y = parseInt(newY) || 0;
+            el.dataset.sillas = JSON.stringify(chairs);
+            renderChairsOnElement(el);
+        });
+        makeSillaDraggable(div, el, chairs, c);
+        el.appendChild(div);
+    });
+}
+
+function makeSillaDraggable(sillaEl, mesaEl, chairs, chairData) {
+    let isDragging = false, startX, startY, origX, origY;
+
+    function onStart(cx, cy) {
+        isDragging = true;
+        startX = cx;
+        startY = cy;
+        origX = chairData.x;
+        origY = chairData.y;
+        sillaEl.style.cursor = 'grabbing';
+        sillaEl.style.zIndex = '20';
+    }
+
+    function onMove(cx, cy) {
+        if (!isDragging) return;
+        const dx = cx - startX;
+        const dy = cy - startY;
+        const newX = origX + dx;
+        const newY = origY + dy;
+        chairData.x = newX;
+        chairData.y = newY;
+        const mw = mesaEl.offsetWidth || 100;
+        const mh = mesaEl.offsetHeight || 70;
+        sillaEl.style.left = (newX + mw / 2) + 'px';
+        sillaEl.style.top = (newY + mh / 2) + 'px';
+    }
+
+    function onEnd() {
+        if (!isDragging) return;
+        isDragging = false;
+        sillaEl.style.cursor = 'grab';
+        sillaEl.style.zIndex = '';
+        mesaEl.dataset.sillas = JSON.stringify(chairs);
+    }
+
+    sillaEl.addEventListener('mousedown', function(e) {
+        e.stopPropagation();
+        e.preventDefault();
+        onStart(e.clientX, e.clientY);
+    });
+    sillaEl.addEventListener('touchstart', function(e) {
+        e.stopPropagation();
+        const t = e.touches[0];
+        onStart(t.clientX, t.clientY);
+    }, { passive: true });
+
+    document.addEventListener('mousemove', function(e) { onMove(e.clientX, e.clientY); });
+    document.addEventListener('touchmove', function(e) {
+        if (!isDragging) return;
+        const t = e.touches[0];
+        onMove(t.clientX, t.clientY);
+    }, { passive: true });
+
+    document.addEventListener('mouseup', onEnd);
+    document.addEventListener('touchend', onEnd);
+}
+
+function agregarMesaNueva() {
+    const plan = document.getElementById('floorPlan');
+    const id = 'new-' + Date.now();
+    const numSillas = 4;
+    const size = getMesaSize(numSillas);
+    const sillas = generateChairs(numSillas, size.w, size.h);
+    const forma = document.getElementById('formaMesa').value;
+
+    const div = document.createElement('div');
+    div.className = 'mesa-element';
+    div.id = 'mesa-el-' + id;
+    div.style.left = '80px';
+    div.style.top = '80px';
+    div.style.width = size.w + 'px';
+    div.style.height = size.h + 'px';
+    div.style.minWidth = size.w + 'px';
+    div.style.minHeight = size.h + 'px';
+    div.dataset.id = id;
+    div.dataset.numero = mesaCounter;
+    div.dataset.capacidad = numSillas;
+    div.dataset.forma = forma;
+    div.dataset.sillas = JSON.stringify(sillas);
+
+    const shape = document.createElement('div');
+    shape.className = 'mesa-shape ' + forma;
+    shape.innerHTML = '<span class="mesa-numero">' + mesaCounter + '</span><span class="mesa-cap">' + numSillas + ' personas</span>';
+    div.appendChild(shape);
+
+    plan.appendChild(div);
+    renderChairsOnElement(div);
+    makeDraggable(div);
+    div.addEventListener('dblclick', function() { editarMesaEl(this); });
+    mesaCounter++;
+}
+
+function makeDraggable(el) {
+    let isDragging = false, startX, startY, origX, origY;
+    el.addEventListener('mousedown', e => {
+        if (e.target.closest('.silla')) return;
+        isDragging = true;
+        startX = e.clientX; startY = e.clientY;
+        origX = parseInt(el.style.left) || 0;
+        origY = parseInt(el.style.top) || 0;
+        e.preventDefault();
+    });
+    document.addEventListener('mousemove', e => {
+        if (!isDragging) return;
+        el.style.left = (origX + e.clientX - startX) + 'px';
+        el.style.top = (origY + e.clientY - startY) + 'px';
+    });
+    document.addEventListener('mouseup', () => isDragging = false);
+}
+
+function editarMesaEl(el) {
+    editingMesaEl = el;
+    document.getElementById('mesaEditorPanel').style.display = 'block';
+    document.getElementById('editMesaId').value = el.dataset.id;
+    document.getElementById('editMesaNombre').value = el.querySelector('.mesa-numero').textContent;
+    document.getElementById('editMesaCap').value = el.dataset.capacidad || 4;
+    document.getElementById('editMesaForma').value = el.dataset.forma || 'rectangular';
+    resizeMesaForChairs(el);
+    regenerarSillasPreview();
+}
+
+function regenerarSillasPreview() {
+    if (!editingMesaEl) return;
+    const cap = parseInt(document.getElementById('editMesaCap').value) || 4;
+    resizeMesaForChairs(editingMesaEl);
+    const size = getMesaSize(cap);
+    const sillas = generateChairs(cap, size.w, size.h);
+    editingMesaEl.dataset.sillas = JSON.stringify(sillas);
+    editingMesaEl.dataset.capacidad = cap;
+    renderChairsOnElement(editingMesaEl);
+    const preview = document.getElementById('sillasPreview');
+    preview.innerHTML = '';
+    for (let i = 0; i < cap; i++) {
+        const letter = String.fromCharCode(65 + i);
+        preview.innerHTML += '<span style="width:28px;height:28px;background:var(--accent);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:0.75rem;font-weight:bold;color:var(--primary-dark);border:2px solid var(--primary)">' + letter + '</span>';
+    }
+}
+
+function regenerarSillas() {
+    regenerarSillasPreview();
+}
+
+function aplicarEdicionMesa() {
+    if (!editingMesaEl) return;
+    const nombre = document.getElementById('editMesaNombre').value;
+    const cap = parseInt(document.getElementById('editMesaCap').value) || 4;
+    const forma = document.getElementById('editMesaForma').value;
+    const sillas = JSON.parse(editingMesaEl.dataset.sillas || '[]');
+
+    editingMesaEl.dataset.capacidad = cap;
+    editingMesaEl.dataset.forma = forma;
+
+    editingMesaEl.querySelector('.mesa-numero').textContent = nombre || editingMesaEl.dataset.numero;
+    editingMesaEl.querySelector('.mesa-cap').textContent = cap + ' personas · ' + sillas.length + ' sillas';
+    editingMesaEl.querySelector('.mesa-shape').className = 'mesa-shape ' + forma;
+
+    resizeMesaForChairs(editingMesaEl);
+    renderChairsOnElement(editingMesaEl);
+    document.getElementById('mesaEditorPanel').style.display = 'none';
+    editingMesaEl = null;
+}
+
+function eliminarMesaActual() {
+    if (!editingMesaEl) return;
+    if (!confirm('¿Eliminar esta mesa del croquis?')) return;
+    const id = editingMesaEl.dataset.id;
+    if (id && !id.startsWith('new-')) {
+        fetch('/api/mesa/' + id, { method: 'DELETE' })
+            .then(r => r.json())
+            .then(d => {
+                if (d.success) {
+                    editingMesaEl.remove();
+                    document.getElementById('mesaEditorPanel').style.display = 'none';
+                    editingMesaEl = null;
+                }
+            });
+    } else {
+        editingMesaEl.remove();
+        document.getElementById('mesaEditorPanel').style.display = 'none';
+        editingMesaEl = null;
+    }
+}
+
+async function eliminarMesaDB(id) {
+    if (!confirm('¿Eliminar esta mesa permanentemente?')) return;
+    try {
+        const res = await fetch('/api/mesa/' + id, { method: 'DELETE' });
+        const data = await res.json();
+        if (data.success) location.reload();
+        else alert(data.error || 'No se pudo eliminar la mesa');
+    } catch(e) { alert('Error de conexión'); }
+}
+
+async function guardarLayout() {
+    const mesas = [];
+    document.querySelectorAll('.mesa-element').forEach(el => {
+        const sillas = JSON.parse(el.dataset.sillas || '[]');
+        const cap = parseInt(el.dataset.capacidad) || sillas.length || 4;
+        mesas.push({
+            id: parseInt(el.dataset.id) || 0,
+            numero: parseInt(el.dataset.numero),
+            nombre: el.querySelector('.mesa-numero').textContent,
+            pos_x: parseInt(el.style.left) || 0,
+            pos_y: parseInt(el.style.top) || 0,
+            ancho: el.offsetWidth || 100,
+            alto: el.offsetHeight || 70,
+            forma: el.dataset.forma || 'rectangular',
+            capacidad: cap,
+            sillas: sillas
+        });
+    });
+    try {
+        const res = await fetch('/api/mesas/guardar-layout', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ mesas })
+        });
+        const data = await res.json();
+        if (data.success) {
+            alert('Layout guardado correctamente');
+            location.reload();
+        }
+    } catch(e) { alert('Error guardando el layout'); }
+}
+
+document.querySelectorAll('.mesa-element').forEach(el => {
+    resizeMesaForChairs(el);
+    makeDraggable(el);
+    renderChairsOnElement(el);
+    el.addEventListener('dblclick', function() { editarMesaEl(this); });
+});
+
+
+generarQR();
+</script>
+{% endblock %}

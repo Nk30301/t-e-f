@@ -1,0 +1,517 @@
+{% extends "base.html" %}
+{% block title %}Movimientos - Time for Events{% endblock %}
+{% block page_title %}Movimientos{% endblock %}
+
+{% block content %}
+<div class="flex-between mb-20">
+    <div class="tabs" id="movTabs" style="border:none;margin:0">
+        <div class="tab active" data-tab="nuevo" onclick="switchMovTab('nuevo', this)">➕ Nuevo Movimiento</div>
+        <div class="tab" data-tab="historial" onclick="switchMovTab('historial', this)">📋 Historial</div>
+        <div class="tab" data-tab="stock" onclick="switchMovTab('stock', this)">📦 Stock</div>
+        <div class="tab" data-tab="inventario" onclick="switchMovTab('inventario', this)">🏢 Inventario</div>
+        <div class="tab" data-tab="proveedores" onclick="switchMovTab('proveedores', this)">📦 Proveedores</div>
+    </div>
+</div>
+
+<div class="tab-content active" id="movtab-nuevo">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px">
+        <div class="card">
+            <div class="card-header"><h3>📥 Registrar Ingreso (Venta)</h3></div>
+            <div class="card-body">
+                <div class="form-group"><label>Monto ($)</label><input type="number" class="form-control" id="ingresoMonto" step="0.01"></div>
+                <div class="form-group"><label>Descripción</label><input type="text" class="form-control" id="ingresoDesc" placeholder="Ej: Venta del día"></div>
+                <button class="btn btn-success w-full" onclick="registrarIngreso()">Registrar Ingreso</button>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-header"><h3>📤 Registrar Egreso (Compra)</h3></div>
+            <div class="card-body">
+                <div class="form-row">
+                    <div class="form-group"><label>Monto ($)</label><input type="number" class="form-control" id="egresoMonto" step="0.01"></div>
+                    <div class="form-group">
+                        <label>Proveedor</label>
+                        <select class="form-control" id="egresoProveedor">
+                            <option value="">Sin proveedor</option>
+                            {% for prov in proveedores %}<option value="{{ prov.id }}">{{ prov.nombre }}</option>{% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Producto (actualiza stock)</label>
+                        <select class="form-control" id="egresoProducto">
+                            <option value="">Sin producto</option>
+                            {% for prod in productos %}<option value="{{ prod.id }}">{{ prod.nombre }} (stock: {{ prod.stock }})</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group"><label>Cantidad</label><input type="number" class="form-control" id="egresoCantidad" value="1" min="1"></div>
+                </div>
+                <div class="form-group"><label>Descripción</label><input type="text" class="form-control" id="egresoDesc" placeholder="Ej: Compra de insumos"></div>
+                <button class="btn btn-danger w-full" onclick="registrarEgreso()">Registrar Egreso</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="tab-content" id="movtab-historial">
+    <div class="card">
+        <div class="card-header"><h3>Historial de Movimientos</h3></div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table>
+                    <thead><tr><th>Fecha</th><th>Tipo</th><th>Categoría</th><th>Monto</th><th>Descripción</th><th>Proveedor</th></tr></thead>
+                    <tbody>
+                        {% for m in movimientos_lista %}
+                        <tr>
+                            <td>{{ m.fecha.strftime('%d/%m/%Y %H:%M') }}</td>
+                            <td><span class="badge badge-{{ 'success' if m.tipo == 'ingreso' else 'danger' }}">{{ m.tipo|capitalize }}</span></td>
+                            <td>{{ m.categoria or '-' }}</td>
+                            <td class="font-bold" style="color:{{ 'var(--success)' if m.tipo == 'ingreso' else 'var(--danger)' }}">
+                                {{ '+' if m.tipo == 'ingreso' else '-' }}${{ "{:,.2f}".format(m.monto) }}
+                            </td>
+                            <td>{{ m.descripcion or '-' }}</td>
+                            <td>{{ m.proveedor.nombre if m.proveedor else '-' }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="tab-content" id="movtab-stock">
+    <div class="card">
+        <div class="card-header">
+            <h3>📦 Stock de Insumos</h3>
+            <button class="btn btn-primary btn-sm" onclick="abrirModalStock()">➕ Nuevo Insumo</button>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table>
+                    <thead><tr><th>Nombre</th><th>Cantidad</th><th>Unidad</th><th>Descripción</th><th>Acciones</th></tr></thead>
+                    <tbody id="stockTableBody">
+                        <tr><td colspan="5" class="text-center text-muted" style="padding:30px">Cargando...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="tab-content" id="movtab-inventario">
+    <div class="card">
+        <div class="card-header">
+            <h3>🏢 Inventario del Establecimiento</h3>
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+                <select class="form-control" id="inventarioFiltroCategoria" style="width:auto" onchange="renderInventario()">
+                    <option value="">Todas las categorías</option>
+                </select>
+                <button class="btn btn-primary btn-sm" onclick="abrirModalInventario()">➕ Nuevo Elemento</button>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table>
+                    <thead><tr><th>Elemento</th><th>Categoría</th><th>Serie</th><th>Cantidad</th><th>Descripción</th><th>Acciones</th></tr></thead>
+                    <tbody id="inventarioTableBody">
+                        <tr><td colspan="6" class="text-center text-muted" style="padding:30px">Cargando...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="tab-content" id="movtab-proveedores">
+    <div class="card">
+        <div class="card-header">
+            <h3>Proveedores</h3>
+            <button class="btn btn-primary btn-sm" onclick="openModal('modalProveedor')">➕ Nuevo Proveedor</button>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table>
+                    <thead>
+                        <tr><th>Nombre</th><th>CUIT</th><th>Teléfono</th><th>Email</th><th>Contacto</th><th>Acciones</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for prov in proveedores %}
+                        <tr>
+                            <td><strong>{{ prov.nombre }}</strong></td>
+                            <td>{{ prov.cuit or '-' }}</td>
+                            <td>{{ prov.telefono or '-' }}</td>
+                            <td>{{ prov.email or '-' }}</td>
+                            <td>{{ prov.contacto or '-' }}</td>
+                            <td>
+                                <button class="btn btn-danger btn-sm" onclick="eliminarProveedor({{ prov.id }})">🗑️</button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="modalStock">
+    <div class="modal">
+        <div class="modal-header">
+            <h3 id="modalStockTitle">Nuevo Insumo</h3>
+            <button class="modal-close" onclick="closeModal('modalStock')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <input type="hidden" id="stockId">
+            <div class="form-group"><label>Nombre</label><input type="text" class="form-control" id="stockNombre" placeholder="Ej: Café en grano"></div>
+            <div class="form-row">
+                <div class="form-group"><label>Cantidad</label><input type="number" class="form-control" id="stockCantidad" step="0.01" value="0"></div>
+                <div class="form-group">
+                    <label>Unidad</label>
+                    <select class="form-control" id="stockUnidad">
+                        <option value="unidad">Unidades</option>
+                        <option value="kg">Kg</option>
+                        <option value="g">Gramos</option>
+                        <option value="litro">Litros</option>
+                        <option value="ml">Mililitros</option>
+                        <option value="paquete">Paquetes</option>
+                        <option value="caja">Cajas</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-group"><label>Descripción</label><input type="text" class="form-control" id="stockDescripcion" placeholder="Ej: Marca, proveedor habitual, etc."></div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="closeModal('modalStock')">Cancelar</button>
+            <button class="btn btn-primary" onclick="guardarStock()">Guardar</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="modalProveedor">
+    <div class="modal">
+        <div class="modal-header"><h3>Nuevo Proveedor</h3><button class="modal-close" onclick="closeModal('modalProveedor')">&times;</button></div>
+        <div class="modal-body">
+            <div class="form-row">
+                <div class="form-group"><label>Nombre *</label><input type="text" class="form-control" id="provNombre"></div>
+                <div class="form-group"><label>Razón Social</label><input type="text" class="form-control" id="provRazon"></div>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label>CUIT</label><input type="text" class="form-control" id="provCuit"></div>
+                <div class="form-group"><label>Teléfono</label><input type="text" class="form-control" id="provTelefono"></div>
+            </div>
+            <div class="form-group"><label>Email</label><input type="email" class="form-control" id="provEmail"></div>
+            <div class="form-group"><label>Contacto</label><input type="text" class="form-control" id="provContacto"></div>
+            <div class="form-group"><label>Dirección</label><input type="text" class="form-control" id="provDireccion"></div>
+            <div class="form-group"><label>Notas</label><input type="text" class="form-control" id="provNotas"></div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="closeModal('modalProveedor')">Cancelar</button>
+            <button class="btn btn-primary" onclick="crearProveedor()">Guardar</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="modalInventario">
+    <div class="modal">
+        <div class="modal-header">
+            <h3 id="modalInventarioTitle">Nuevo Elemento</h3>
+            <button class="modal-close" onclick="closeModal('modalInventario')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <input type="hidden" id="inventarioId">
+            <div class="form-group"><label>Nombre del elemento</label><input type="text" class="form-control" id="inventarioNombre" placeholder="Ej: Mesa de madera"></div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Categoría</label>
+                    <input type="text" class="form-control" id="inventarioCategoria" list="categoriasInventarioList" placeholder="Ej: Mesas, Sillas, Bandejas...">
+                    <datalist id="categoriasInventarioList"></datalist>
+                </div>
+                <div class="form-group"><label>Cantidad</label><input type="number" class="form-control" id="inventarioCantidad" value="1" min="0"></div>
+            </div>
+            <div class="form-group"><label>N° de serie (opcional)</label><input type="text" class="form-control" id="inventarioSerie"></div>
+            <div class="form-group"><label>Descripción</label><input type="text" class="form-control" id="inventarioDescripcion"></div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="closeModal('modalInventario')">Cancelar</button>
+            <button class="btn btn-primary" onclick="guardarInventario()">Guardar</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const MOV_TABS = ['nuevo', 'historial', 'stock', 'inventario', 'proveedores'];
+
+function activarMovTab(name, cargarDatos) {
+    if (!MOV_TABS.includes(name)) name = 'nuevo';
+    document.querySelectorAll('#movTabs .tab').forEach(function(t) {
+        t.classList.toggle('active', t.dataset.tab === name);
+    });
+    MOV_TABS.forEach(function(tab) {
+        const el = document.getElementById('movtab-' + tab);
+        if (el) el.classList.toggle('active', tab === name);
+    });
+    try { sessionStorage.setItem('movTabActiva', name); } catch (e) {}
+    if (history.replaceState) history.replaceState(null, '', '#' + name);
+    if (cargarDatos !== false) {
+        if (name === 'stock') loadStock();
+        if (name === 'inventario') loadInventario();
+    }
+}
+
+function switchMovTab(name) {
+    activarMovTab(name, true);
+}
+
+function restaurarMovTab() {
+    let name = (location.hash || '').replace(/^#/, '').replace(/^movtab-/, '');
+    if (!MOV_TABS.includes(name)) {
+        try { name = sessionStorage.getItem('movTabActiva') || 'nuevo'; }
+        catch (e) { name = 'nuevo'; }
+    }
+    activarMovTab(name, true);
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', restaurarMovTab);
+} else {
+    restaurarMovTab();
+}
+
+async function registrarIngreso() {
+    const monto = parseFloat(document.getElementById('ingresoMonto').value);
+    const desc = document.getElementById('ingresoDesc').value;
+    if (!monto || monto <= 0) { alert('Ingrese un monto válido'); return; }
+    await fetch('/api/movimiento', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ tipo: 'ingreso', monto, descripcion: desc, categoria: 'venta' })
+    });
+    alert('✅ Ingreso registrado');
+    location.reload();
+}
+
+async function registrarEgreso() {
+    const monto = parseFloat(document.getElementById('egresoMonto').value);
+    const desc = document.getElementById('egresoDesc').value;
+    const proveedor = document.getElementById('egresoProveedor').value;
+    const producto = document.getElementById('egresoProducto').value;
+    const cantidad = document.getElementById('egresoCantidad').value;
+    if (!monto || monto <= 0) { alert('Ingrese un monto válido'); return; }
+    await fetch('/api/movimiento', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+            tipo: 'egreso', monto, descripcion: desc, categoria: 'compra',
+            proveedor_id: proveedor ? parseInt(proveedor) : null,
+            producto_id: producto ? parseInt(producto) : null,
+            cantidad: parseInt(cantidad)
+        })
+    });
+    alert('✅ Egreso registrado');
+    location.reload();
+}
+
+// ==================== STOCK DE INSUMOS (independiente, no toca movimientos) ====================
+let stockData = [];
+
+async function loadStock() {
+    const tbody = document.getElementById('stockTableBody');
+    tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted" style="padding:30px">Cargando...</td></tr>';
+    try {
+        const res = await fetch('/api/producto-stock');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        stockData = await res.json();
+        renderStock();
+    } catch (e) {
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center text-danger" style="padding:30px">Error al cargar el stock</td></tr>';
+    }
+}
+
+function renderStock() {
+    const tbody = document.getElementById('stockTableBody');
+    if (stockData.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted" style="padding:30px">No hay insumos cargados todavía</td></tr>';
+        return;
+    }
+    let html = '';
+    stockData.forEach(s => {
+        html += '<tr>';
+        html += '<td><strong>' + s.nombre + '</strong></td>';
+        html += '<td>' + s.cantidad + '</td>';
+        html += '<td>' + s.unidad_medida + '</td>';
+        html += '<td>' + (s.descripcion || '-') + '</td>';
+        html += '<td><button class="btn btn-outline btn-sm" onclick="abrirModalStock(' + s.id + ')">✏️</button> ';
+        html += '<button class="btn btn-danger btn-sm" onclick="eliminarStock(' + s.id + ')">🗑️</button></td>';
+        html += '</tr>';
+    });
+    tbody.innerHTML = html;
+}
+
+function abrirModalStock(id) {
+    document.getElementById('stockId').value = id || '';
+    if (id) {
+        const item = stockData.find(s => s.id === id);
+        document.getElementById('modalStockTitle').textContent = 'Editar Insumo';
+        document.getElementById('stockNombre').value = item.nombre;
+        document.getElementById('stockCantidad').value = item.cantidad;
+        document.getElementById('stockUnidad').value = item.unidad_medida;
+        document.getElementById('stockDescripcion').value = item.descripcion || '';
+    } else {
+        document.getElementById('modalStockTitle').textContent = 'Nuevo Insumo';
+        document.getElementById('stockNombre').value = '';
+        document.getElementById('stockCantidad').value = 0;
+        document.getElementById('stockUnidad').value = 'unidad';
+        document.getElementById('stockDescripcion').value = '';
+    }
+    openModal('modalStock');
+}
+
+async function guardarStock() {
+    const id = document.getElementById('stockId').value;
+    const nombre = document.getElementById('stockNombre').value.trim();
+    if (!nombre) { alert('Ingrese un nombre'); return; }
+    const payload = {
+        nombre,
+        cantidad: parseFloat(document.getElementById('stockCantidad').value) || 0,
+        unidad_medida: document.getElementById('stockUnidad').value,
+        descripcion: document.getElementById('stockDescripcion').value.trim()
+    };
+    const url = id ? '/api/producto-stock/' + id : '/api/producto-stock';
+    const method = id ? 'PUT' : 'POST';
+    await fetch(url, { method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload) });
+    closeModal('modalStock');
+    loadStock();
+}
+
+async function eliminarStock(id) {
+    if (!confirm('¿Eliminar este insumo del stock?')) return;
+    await fetch('/api/producto-stock/' + id, { method: 'DELETE' });
+    loadStock();
+}
+
+// ==================== INVENTARIO DEL ESTABLECIMIENTO ====================
+let inventarioData = [];
+
+async function loadInventario() {
+    const tbody = document.getElementById('inventarioTableBody');
+    tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted" style="padding:30px">Cargando...</td></tr>';
+    try {
+        const res = await fetch('/api/inventario');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        inventarioData = await res.json();
+        actualizarCategoriasInventario();
+        renderInventario();
+    } catch (e) {
+        tbody.innerHTML = '<tr><td colspan="6" class="text-center text-danger" style="padding:30px">Error al cargar el inventario</td></tr>';
+    }
+}
+
+function actualizarCategoriasInventario() {
+    const categorias = [...new Set(inventarioData.map(i => i.categoria).filter(Boolean))].sort();
+    document.getElementById('categoriasInventarioList').innerHTML =
+        categorias.map(c => '<option value="' + c + '">').join('');
+    const filtro = document.getElementById('inventarioFiltroCategoria');
+    const actual = filtro.value;
+    filtro.innerHTML = '<option value="">Todas las categorías</option>' +
+        categorias.map(c => '<option value="' + c + '">' + c + '</option>').join('');
+    filtro.value = actual;
+}
+
+function renderInventario() {
+    const tbody = document.getElementById('inventarioTableBody');
+    const filtro = document.getElementById('inventarioFiltroCategoria').value;
+    const lista = filtro ? inventarioData.filter(i => i.categoria === filtro) : inventarioData;
+    if (lista.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted" style="padding:30px">No hay elementos cargados todavía</td></tr>';
+        return;
+    }
+    let html = '';
+    lista.forEach(i => {
+        html += '<tr>';
+        html += '<td><strong>' + i.nombre + '</strong></td>';
+        html += '<td>' + (i.categoria ? '<span class="badge badge-info">' + i.categoria + '</span>' : '-') + '</td>';
+        html += '<td>' + (i.serie || '-') + '</td>';
+        html += '<td>' + i.cantidad + '</td>';
+        html += '<td>' + (i.descripcion || '-') + '</td>';
+        html += '<td><button class="btn btn-outline btn-sm" onclick="abrirModalInventario(' + i.id + ')">✏️</button> ';
+        html += '<button class="btn btn-danger btn-sm" onclick="eliminarInventario(' + i.id + ')">🗑️</button></td>';
+        html += '</tr>';
+    });
+    tbody.innerHTML = html;
+}
+
+function abrirModalInventario(id) {
+    document.getElementById('inventarioId').value = id || '';
+    if (id) {
+        const item = inventarioData.find(i => i.id === id);
+        document.getElementById('modalInventarioTitle').textContent = 'Editar Elemento';
+        document.getElementById('inventarioNombre').value = item.nombre;
+        document.getElementById('inventarioCategoria').value = item.categoria || '';
+        document.getElementById('inventarioCantidad').value = item.cantidad;
+        document.getElementById('inventarioSerie').value = item.serie || '';
+        document.getElementById('inventarioDescripcion').value = item.descripcion || '';
+    } else {
+        document.getElementById('modalInventarioTitle').textContent = 'Nuevo Elemento';
+        document.getElementById('inventarioNombre').value = '';
+        document.getElementById('inventarioCategoria').value = '';
+        document.getElementById('inventarioCantidad').value = 1;
+        document.getElementById('inventarioSerie').value = '';
+        document.getElementById('inventarioDescripcion').value = '';
+    }
+    openModal('modalInventario');
+}
+
+async function guardarInventario() {
+    const id = document.getElementById('inventarioId').value;
+    const nombre = document.getElementById('inventarioNombre').value.trim();
+    if (!nombre) { alert('Ingrese un nombre'); return; }
+    const payload = {
+        nombre,
+        categoria: document.getElementById('inventarioCategoria').value.trim(),
+        cantidad: parseFloat(document.getElementById('inventarioCantidad').value) || 0,
+        serie: document.getElementById('inventarioSerie').value.trim(),
+        descripcion: document.getElementById('inventarioDescripcion').value.trim()
+    };
+    const url = id ? '/api/inventario/' + id : '/api/inventario';
+    const method = id ? 'PUT' : 'POST';
+    await fetch(url, { method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload) });
+    closeModal('modalInventario');
+    loadInventario();
+}
+
+async function eliminarInventario(id) {
+    if (!confirm('¿Eliminar este elemento del inventario?')) return;
+    await fetch('/api/inventario/' + id, { method: 'DELETE' });
+    loadInventario();
+}
+
+// ==================== PROVEEDORES ====================
+async function crearProveedor() {
+    const nombre = document.getElementById('provNombre').value.trim();
+    if (!nombre) { alert('Ingrese el nombre del proveedor'); return; }
+    const res = await fetch('/api/proveedor', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+            nombre: nombre,
+            razon_social: document.getElementById('provRazon').value,
+            cuit: document.getElementById('provCuit').value,
+            telefono: document.getElementById('provTelefono').value,
+            email: document.getElementById('provEmail').value,
+            contacto: document.getElementById('provContacto').value,
+            direccion: document.getElementById('provDireccion').value,
+            notas: document.getElementById('provNotas').value
+        })
+    });
+    const data = await res.json();
+    if (data.success) location.reload();
+}
+
+async function eliminarProveedor(id) {
+    if (!confirm('¿Eliminar este proveedor?')) return;
+    await fetch(`/api/proveedor/${id}`, { method: 'DELETE' });
+    location.reload();
+}
+</script>
+{% endblock %}

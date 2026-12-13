@@ -1,0 +1,411 @@
+{% extends "base.html" %}
+
+{% block title %}Agenda - Time for Events{% endblock %}
+{% block page_title %}📇 Agenda{% endblock %}
+
+{% block content %}
+    <div class="card">
+        <div class="card-header">
+            <h3>Agenda de Contactos</h3>
+            <div class="agenda-toolbar">
+                <input type="text" id="agendaBuscar" class="form-control" placeholder="🔍 Buscar en toda la agenda..." oninput="agendaFiltroInput()">
+                <button type="button" class="btn btn-primary btn-sm" onclick="abrirModalGrupo()">➕ Nuevo Grupo</button>
+                <button type="button" class="btn btn-primary btn-sm" onclick="abrirModalContacto()">➕ Nuevo Contacto</button>
+            </div>
+        </div>
+        <div class="card-body">
+            <div id="agendaResultados" style="display:none"></div>
+            <div id="agendaGruposVista">
+                <div id="gruposGrid" class="agenda-grid"></div>
+                <div id="agendaGrupoDetalle" class="agenda-detalle" style="display:none"></div>
+            </div>
+        </div>
+    </div>
+
+
+<div class="modal-overlay" id="modalContacto">
+    <div class="modal" style="max-width:450px">
+        <div class="modal-header"><h3 id="modalContactoTitle">Nuevo Contacto</h3><button class="modal-close" onclick="closeModal('modalContacto')">&times;</button></div>
+        <div class="modal-body">
+            <input type="hidden" id="contactoEditId">
+            <div class="form-group"><label>Nombre *</label><input type="text" class="form-control" id="contactoNombre"></div>
+            <div class="form-row">
+                <div class="form-group"><label>Teléfono</label><input type="text" class="form-control" id="contactoTelefono"></div>
+                <div class="form-group"><label>Grupo</label><select class="form-control" id="contactoGrupo"></select></div>
+            </div>
+            <div class="form-group"><label>Email</label><input type="email" class="form-control" id="contactoEmail"></div>
+            <div class="form-group"><label>Notas</label><input type="text" class="form-control" id="contactoNotas"></div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="closeModal('modalContacto')">Cancelar</button>
+            <button class="btn btn-primary" onclick="guardarContacto()">Guardar</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="modalGrupo">
+    <div class="modal" style="max-width:400px">
+        <div class="modal-header"><h3 id="modalGrupoTitle">Grupo</h3><button class="modal-close" onclick="closeModal('modalGrupo')">&times;</button></div>
+        <div class="modal-body">
+            <input type="hidden" id="grupoEditId">
+            <div class="form-group"><label>Nombre del grupo</label><input type="text" class="form-control" id="grupoNombre"></div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="closeModal('modalGrupo')">Cancelar</button>
+            <button class="btn btn-primary" onclick="guardarGrupo()">Guardar</button>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Se cargan los grupos apenas se entra a la página.
+document.addEventListener('DOMContentLoaded', function () {
+    asegurarAgendaCargada();
+});
+
+async function guardarContacto() {
+    const editId = document.getElementById('contactoEditId').value;
+    const grupoValor = document.getElementById('contactoGrupo').value;
+    const payload = {
+        nombre: document.getElementById('contactoNombre').value.trim(),
+        telefono: document.getElementById('contactoTelefono').value,
+        grupo_id: grupoValor ? Number(grupoValor) : null,
+        email: document.getElementById('contactoEmail').value,
+        notas: document.getElementById('contactoNotas').value
+    };
+    if (!payload.nombre) { alert('Ingresá el nombre del contacto'); return; }
+    try {
+        const res = editId
+            ? await fetch('/api/contacto/' + editId, { method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload) })
+            : await fetch('/api/contacto', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload) });
+        const data = await res.json();
+        if (!data.success) { alert(data.error || 'No se pudo guardar el contacto'); return; }
+        closeModal('modalContacto');
+        await recargarAgendaCompleta();
+    } catch (e) { alert('Error de conexión'); }
+}
+
+async function editarContacto(id) {
+    try {
+        const res = await fetch('/api/contacto/' + id);
+        const c = await res.json();
+        document.getElementById('contactoEditId').value = id;
+        document.getElementById('modalContactoTitle').textContent = 'Editar Contacto';
+        document.getElementById('contactoNombre').value = c.nombre || '';
+        document.getElementById('contactoTelefono').value = c.telefono || '';
+        poblarSelectGrupos(c.grupo_id);
+        document.getElementById('contactoEmail').value = c.email || '';
+        document.getElementById('contactoNotas').value = c.notas || '';
+        openModal('modalContacto');
+    } catch (e) { alert('Error cargando contacto'); }
+}
+
+async function eliminarContacto(id) {
+    if (!confirm('¿Eliminar contacto?')) return;
+    try {
+        const res = await fetch(`/api/contacto/${id}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (!data.success) { alert(data.error || 'No se pudo eliminar el contacto'); return; }
+        await recargarAgendaCompleta();
+    } catch (e) { alert('Error de conexión'); }
+}
+
+// ==================== AGENDA: grupos y contactos ====================
+let GRUPOS = [];
+let AGENDA_TIMER = null;
+let AGENDA_BUSQUEDA_SEQ = 0;
+let GRUPO_ABIERTO = null;
+let AGENDA_INICIADA = false;
+
+
+// Carga los grupos una sola vez al abrir la pestaña Agenda.
+async function asegurarAgendaCargada() {
+    if (AGENDA_INICIADA) return;
+    AGENDA_INICIADA = true;
+    const ok = await cargarGrupos();
+    if (!ok) AGENDA_INICIADA = false;
+}
+
+// Busca mientras se escribe, pero sin lanzar un request por cada tecla.
+function agendaFiltroInput() {
+    clearTimeout(AGENDA_TIMER);
+    AGENDA_TIMER = setTimeout(aplicarFiltroAgenda, 350);
+}
+
+async function aplicarFiltroAgenda() {
+    const input = document.getElementById('agendaBuscar');
+    const texto = (input && input.value ? input.value : '').trim();
+    const resultados = document.getElementById('agendaResultados');
+    const vista = document.getElementById('agendaGruposVista');
+    if (!resultados || !vista) return;
+    if (!texto) {
+        resultados.style.display = 'none';
+        vista.style.display = 'block';
+        return;
+    }
+    resultados.style.display = 'block';
+    vista.style.display = 'none';
+    await buscarContactos(texto);
+}
+
+// Buscador general: muestra en lista los contactos de cualquier grupo.
+async function buscarContactos(texto) {
+    const cont = document.getElementById('agendaResultados');
+    if (!cont) return;
+    const seq = ++AGENDA_BUSQUEDA_SEQ;
+    cont.innerHTML = '<div class="text-muted" style="padding:12px">Buscando…</div>';
+    try {
+        const res = await fetch('/api/contactos?q=' + encodeURIComponent(texto));
+        const lista = await res.json();
+        if (seq !== AGENDA_BUSQUEDA_SEQ) return; // llegó una respuesta vieja
+        if (!Array.isArray(lista)) throw new Error('respuesta inválida');
+        cont.innerHTML =
+            '<div class="agenda-resultados-titulo">Resultados para “' + escapeHtml(texto) + '” ' +
+            '<span class="badge badge-info">' + lista.length + '</span></div>' +
+            '<div class="agenda-contactos-lista">' +
+            (lista.length
+                ? lista.map(function (c) { return htmlFilaContacto(c, true); }).join('')
+                : '<div class="text-muted" style="padding:16px">No se encontraron contactos.</div>') +
+            '</div>';
+    } catch (e) {
+        if (seq !== AGENDA_BUSQUEDA_SEQ) return;
+        cont.innerHTML = '<div class="text-muted" style="padding:16px">No se pudo buscar. Probá de nuevo.</div>';
+    }
+}
+
+async function cargarGrupos() {
+    try {
+        const res = await fetch('/api/grupos');
+        const data = await res.json();
+        if (Array.isArray(data)) GRUPOS = data;
+    } catch (e) {
+        // Si falla, seguimos mostrando los grupos que ya teníamos.
+        return false;
+    }
+    poblarSelectGrupos(GRUPO_ABIERTO);
+    renderGrupos();
+    return true;
+}
+
+function poblarSelectGrupos(grupoId) {
+    const sel = document.getElementById('contactoGrupo');
+    if (!sel) return;
+    const actual = grupoId != null && grupoId !== '' ? String(grupoId) : '';
+    sel.innerHTML = '<option value="">Sin grupo</option>' +
+        GRUPOS.filter(function (g) { return !g.sin_grupo; }).map(function (g) {
+            return '<option value="' + g.id + '">' + escapeHtml(g.nombre) + '</option>';
+        }).join('');
+    if (actual && GRUPOS.some(function (g) { return String(g.id) === String(actual); })) {
+        sel.value = String(actual);
+    } else {
+        sel.value = '';
+    }
+}
+
+function renderGrupos() {
+    const cont = document.getElementById('gruposGrid');
+    if (!cont) return;
+    if (!GRUPOS.length) {
+        cont.innerHTML = '<div class="text-muted" style="padding:20px">Todavía no hay grupos. Creá el primero con “➕ Nuevo Grupo”.</div>';
+        return;
+    }
+    cont.innerHTML = GRUPOS.map(function (g) {
+        const activo = GRUPO_ABIERTO != null && String(g.id) === String(GRUPO_ABIERTO);
+        const total = Number(g.total || 0);
+        const acciones = g.sin_grupo ? '' :
+            '<span class="grupo-card-acciones">' +
+                '<button type="button" class="btn btn-outline btn-sm" title="Editar grupo" onclick="event.stopPropagation(); editarGrupo(' + g.id + ')">✏️</button>' +
+                '<button type="button" class="btn btn-danger btn-sm" title="Eliminar grupo" onclick="event.stopPropagation(); eliminarGrupo(' + g.id + ')">🗑️</button>' +
+            '</span>';
+        return '<div class="grupo-card' + (activo ? ' activo' : '') + '" onclick="abrirGrupo(' + g.id + ')" title="Ver contactos de ' + escapeHtml(g.nombre) + '">' +
+            '<div class="grupo-card-nombre">' + escapeHtml(g.nombre) + '</div>' +
+            '<div class="grupo-card-total">' + total + (total === 1 ? ' contacto' : ' contactos') + '</div>' +
+            acciones +
+            '</div>';
+    }).join('');
+}
+
+async function abrirGrupo(id) {
+    GRUPO_ABIERTO = String(id);
+    renderGrupos();
+    const cont = document.getElementById('agendaGrupoDetalle');
+    if (!cont) return;
+    cont.style.display = 'block';
+    cont.innerHTML = '<div class="text-muted" style="padding:16px">Cargando contactos…</div>';
+    if (cont.scrollIntoView) cont.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    const g = GRUPOS.find(function (x) { return String(x.id) === String(id); });
+    try {
+        const qs = String(id) === '0' ? 'sin_grupo=1' : 'grupo=' + encodeURIComponent(id);
+        const res = await fetch('/api/contactos?' + qs);
+        const lista = await res.json();
+        if (!Array.isArray(lista)) throw new Error('respuesta inválida');
+        renderDetalleGrupo(g, lista);
+    } catch (e) {
+        cont.innerHTML = '<div class="text-muted" style="padding:16px">No se pudieron cargar los contactos de este grupo.</div>';
+    }
+}
+
+function cerrarGrupo() {
+    GRUPO_ABIERTO = null;
+    const cont = document.getElementById('agendaGrupoDetalle');
+    if (cont) {
+        cont.style.display = 'none';
+        cont.innerHTML = '';
+    }
+    renderGrupos();
+}
+
+function renderDetalleGrupo(g, lista) {
+    const cont = document.getElementById('agendaGrupoDetalle');
+    if (!cont) return;
+    const nombre = g ? g.nombre : 'Grupo';
+    const esSinGrupo = !g || g.sin_grupo;
+    const acciones = esSinGrupo ? '' :
+        '<button type="button" class="btn btn-outline btn-sm" onclick="editarGrupo(' + g.id + ')">✏️ Editar</button>' +
+        '<button type="button" class="btn btn-danger btn-sm" onclick="eliminarGrupo(' + g.id + ')">🗑️ Eliminar</button>';
+    cont.innerHTML =
+        '<div class="agenda-detalle-header">' +
+            '<div><strong>' + escapeHtml(nombre) + '</strong> ' +
+                '<span class="badge badge-info">' + lista.length + (lista.length === 1 ? ' contacto' : ' contactos') + '</span></div>' +
+            '<div class="agenda-detalle-acciones">' +
+                '<button type="button" class="btn btn-primary btn-sm" onclick="abrirModalContacto(' + (esSinGrupo ? 'null' : g.id) + ')">➕ Agregar</button>' +
+                acciones +
+                '<button type="button" class="btn btn-outline btn-sm" onclick="cerrarGrupo()">✕ Cerrar</button>' +
+            '</div>' +
+        '</div>' +
+        '<div class="agenda-contactos-lista">' +
+            (lista.length
+                ? lista.map(function (c) { return htmlFilaContacto(c, false); }).join('')
+                : '<div class="text-muted" style="padding:16px">Este grupo todavía no tiene contactos.</div>') +
+        '</div>';
+}
+
+function htmlFilaContacto(c, mostrarGrupo) {
+    const badgeGrupo = mostrarGrupo
+        ? '<span class="badge badge-info" style="margin-left:6px">' + escapeHtml(c.grupo || 'Sin grupo') + '</span>'
+        : '';
+    const detalle = [c.telefono, c.email].filter(function (v) { return !!v; })
+        .map(escapeHtml).join(' · ');
+    const notas = c.notas ? '<div class="font-sm text-muted">📝 ' + escapeHtml(c.notas) + '</div>' : '';
+    return '<div class="agenda-contacto">' +
+        '<div class="agenda-contacto-info">' +
+            '<div><strong>' + escapeHtml(c.nombre) + '</strong>' + badgeGrupo + '</div>' +
+            (detalle ? '<div class="font-sm text-muted">' + detalle + '</div>' : '') +
+            notas +
+        '</div>' +
+        '<div class="agenda-contacto-acciones">' +
+            '<button type="button" class="btn btn-outline btn-sm" title="Editar contacto" onclick="editarContacto(' + c.id + ')">✏️</button>' +
+            '<button type="button" class="btn btn-danger btn-sm" title="Eliminar contacto" onclick="eliminarContacto(' + c.id + ')">🗑️</button>' +
+        '</div>' +
+    '</div>';
+}
+
+// Tras crear, editar o borrar, refresca grupos y la vista actual sin recargar
+// toda la página.
+async function recargarAgendaCompleta() {
+    await cargarGrupos();
+    const input = document.getElementById('agendaBuscar');
+    const texto = (input && input.value ? input.value : '').trim();
+    if (texto) {
+        await buscarContactos(texto);
+    } else if (GRUPO_ABIERTO != null) {
+        await abrirGrupo(GRUPO_ABIERTO);
+    } else {
+        await aplicarFiltroAgenda();
+    }
+}
+
+function abrirModalGrupo() {
+    document.getElementById('grupoEditId').value = '';
+    document.getElementById('modalGrupoTitle').textContent = 'Nuevo Grupo';
+    document.getElementById('grupoNombre').value = '';
+    openModal('modalGrupo');
+}
+
+async function guardarGrupo() {
+    const editId = document.getElementById('grupoEditId').value;
+    const nombre = document.getElementById('grupoNombre').value.trim();
+    if (!nombre) { alert('Ingresá un nombre'); return; }
+    try {
+        const url = editId ? '/api/grupo/' + editId : '/api/grupo';
+        const res = await fetch(url, { method: editId ? 'PUT' : 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ nombre: nombre }) });
+        const data = await res.json();
+        if (!data.success) { alert(data.error || 'Error'); return; }
+        closeModal('modalGrupo');
+        await recargarAgendaCompleta();
+    } catch (e) { alert('Error de conexión'); }
+}
+
+function editarGrupo(id) {
+    const g = GRUPOS.find(function (x) { return String(x.id) === String(id); });
+    if (!g || g.sin_grupo) return;
+    document.getElementById('grupoEditId').value = g.id;
+    document.getElementById('modalGrupoTitle').textContent = 'Editar Grupo';
+    document.getElementById('grupoNombre').value = g.nombre || '';
+    openModal('modalGrupo');
+}
+
+async function eliminarGrupo(id) {
+    if (!confirm('¿Eliminar este grupo? Los contactos quedarán sin grupo.')) return;
+    try {
+        const res = await fetch('/api/grupo/' + id, { method: 'DELETE' });
+        const data = await res.json();
+        if (!data.success) { alert(data.error || 'No se pudo eliminar el grupo'); return; }
+        if (GRUPO_ABIERTO != null && String(GRUPO_ABIERTO) === String(id)) {
+            GRUPO_ABIERTO = null;
+            const detalle = document.getElementById('agendaGrupoDetalle');
+            if (detalle) { detalle.style.display = 'none'; detalle.innerHTML = ''; }
+        }
+        await recargarAgendaCompleta();
+    } catch (e) { alert('Error de conexión'); }
+}
+
+async function getUsuario(id) {
+    const res = await fetch('/api/usuario/' + id);
+    return res.json();
+}
+
+async function editarUsuario(id) {
+    try {
+        const data = await getUsuario(id);
+        document.getElementById('editarUsuarioId').value = id;
+        document.getElementById('editarUsername').value = data.username || '';
+        openModal('modalEditarUsuario');
+    } catch (e) { alert('Error cargando usuario'); }
+}
+
+async function guardarUsuarioEditar() {
+    const id = document.getElementById('editarUsuarioId').value;
+    const username = document.getElementById('editarUsername').value.trim();
+    if (!username) { alert('Ingresá un nombre de usuario'); return; }
+    const res = await fetch('/api/usuario/' + id + '/editar', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ username }) });
+    const data = await res.json();
+    if (!data.success) { alert(data.error || 'Error'); return; }
+    closeModal('modalEditarUsuario');
+    location.reload();
+}
+
+async function eliminarUsuario(id) {
+    if (!confirm('¿Eliminar este usuario?')) return;
+    const res = await fetch('/api/usuario/' + id, { method: 'DELETE' });
+    const data = await res.json();
+    if (!data.success) { alert(data.error || 'Error'); return; }
+    location.reload();
+}
+
+function abrirModalContacto(grupoId) {
+    document.getElementById('contactoEditId').value = '';
+    document.getElementById('modalContactoTitle').textContent = 'Nuevo Contacto';
+    document.getElementById('contactoNombre').value = '';
+    document.getElementById('contactoTelefono').value = '';
+    poblarSelectGrupos(grupoId != null ? grupoId : GRUPO_ABIERTO);
+    document.getElementById('contactoEmail').value = '';
+    document.getElementById('contactoNotas').value = '';
+    openModal('modalContacto');
+}
+
+</script>
+{% endblock %}

@@ -1,0 +1,204 @@
+{% extends "base.html" %}
+{% block title %}Asistencia Colaboradores{% endblock %}
+{% block page_title %}Asistencia de Colaboradores{% endblock %}
+
+{% block content %}
+<div class="flex-between mb-20">
+    <div style="display:flex;gap:10px;align-items:center">
+        <button class="btn btn-outline btn-sm" onclick="cambiarMes(-1)">◀</button>
+        <span class="font-bold" id="mesLabel">{{ ['','Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'][mes_actual] }} {{ anio_actual }}</span>
+        <button class="btn btn-outline btn-sm" onclick="cambiarMes(1)">▶</button>
+    </div>
+    <div style="display:flex;gap:10px">
+        <button class="btn btn-primary btn-sm" onclick="openModal('modalEntrada')">📥 Registrar Entrada</button>
+        <button class="btn btn-warning btn-sm" onclick="openModal('modalSalida')">📤 Registrar Salida</button>
+    </div>
+</div>
+
+{% for emp in empleados %}
+<div class="card mb-20">
+    <div class="card-header">
+        <div style="display:flex;align-items:center;gap:12px">
+            <div style="width:40px;height:40px;background:var(--primary);border-radius:50%;display:flex;align-items:center;justify-content:center;color:white;font-weight:bold">{{ emp.nombre[0] }}{{ emp.apellido[0] }}</div>
+            <div>
+                <strong>{{ emp.nombre }} {{ emp.apellido }}</strong>
+                <div class="font-sm text-muted">DNI: {{ emp.dni }} · {{ emp.cargo or 'Sin cargo' }}</div>
+            </div>
+        </div>
+        <div style="display:flex;gap:8px">
+            <button class="btn btn-outline btn-sm" onclick="verAsistencia({{ emp.id }}, '{{ emp.nombre }} {{ emp.apellido }}')">📋 Ver Detalle</button>
+            <a href="/api/asistencia/reporte/{{ emp.id }}/pdf" class="btn btn-success btn-sm" target="_blank">📥 PDF</a>
+        </div>
+    </div>
+    <div class="card-body">
+        <div class="calendar-grid">
+            <div class="calendar-header-cell">Lun</div>
+            <div class="calendar-header-cell">Mar</div>
+            <div class="calendar-header-cell">Mié</div>
+            <div class="calendar-header-cell">Jue</div>
+            <div class="calendar-header-cell">Vie</div>
+            <div class="calendar-header-cell">Sáb</div>
+            <div class="calendar-header-cell">Dom</div>
+            {% for day in range(1, 32) %}
+            {% set d = '%04d-%02d-%02d'|format(anio_actual, mes_actual, day) %}
+            {% set hoy_str = '%04d-%02d-%02d'|format(hoy.year, hoy.month, hoy.day) %}
+            {% set found = asistencias.get(emp.id, [])|selectattr('fecha', 'equalto', d)|list %}
+            {% if day <= 31 %}
+            <div class="calendar-cell {{ 'hoy' if d == hoy_str else '' }} {{ 'presente' if found and found[0].hora_entrada else 'ausente' if day <= hoy.day else 'vacio' }}" onclick="clickDia('{{ d }}', {{ emp.id }}, '{{ emp.nombre }} {{ emp.apellido }}')" title="{{ d }}">
+                {{ day }}
+                {% if found and found[0].hora_entrada %}
+                <div class="font-sm" style="font-size:0.6rem;margin-top:2px">{{ found[0].hora_entrada.strftime('%H:%M') }}</div>
+                {% endif %}
+            </div>
+            {% endif %}
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endfor %}
+
+<div class="modal-overlay" id="modalEntrada">
+    <div class="modal" style="max-width:350px">
+        <div class="modal-header"><h3>Registrar Entrada</h3><button class="modal-close" onclick="closeModal('modalEntrada')">&times;</button></div>
+        <div class="modal-body">
+            <div class="form-group"><label>DNI del Colaborador</label><input type="text" class="form-control" id="dniEntrada" placeholder="Ingrese DNI"></div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="closeModal('modalEntrada')">Cancelar</button>
+            <button class="btn btn-success" onclick="registrarEntrada()">✅ Registrar Entrada</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="modalSalida">
+    <div class="modal" style="max-width:350px">
+        <div class="modal-header"><h3>Registrar Salida</h3><button class="modal-close" onclick="closeModal('modalSalida')">&times;</button></div>
+        <div class="modal-body">
+            <div class="form-group"><label>DNI del Colaborador</label><input type="text" class="form-control" id="dniSalida" placeholder="Ingrese DNI"></div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="closeModal('modalSalida')">Cancelar</button>
+            <button class="btn btn-warning" onclick="registrarSalida()">✅ Registrar Salida</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="modalDetalleAsistencia">
+    <div class="modal">
+        <div class="modal-header"><h3 id="detalleTitle">Detalle Asistencia</h3><button class="modal-close" onclick="closeModal('modalDetalleAsistencia')">&times;</button></div>
+        <div class="modal-body">
+            <div class="form-row mb-20">
+                <div class="form-group"><label>Desde</label><input type="date" class="form-control" id="filterDesde"></div>
+                <div class="form-group"><label>Hasta</label><input type="date" class="form-control" id="filterHasta"></div>
+            </div>
+            <div class="table-responsive">
+                <table>
+                    <thead><tr><th>Fecha</th><th>Entrada</th><th>Salida</th><th>Estado</th></tr></thead>
+                    <tbody id="detalleBody"></tbody>
+                </table>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="closeModal('modalDetalleAsistencia')">Cerrar</button>
+            <a href="#" class="btn btn-success" id="downloadPdfBtn" target="_blank">📥 Descargar PDF</a>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let currentMes = {{ mes_actual }};
+let currentAnio = {{ anio_actual }};
+
+function cambiarMes(delta) {
+    currentMes += delta;
+    if (currentMes > 12) { currentMes = 1; currentAnio++; }
+    if (currentMes < 1) { currentMes = 12; currentAnio--; }
+    window.location.href = `/asistencia?mes=${currentMes}&anio=${currentAnio}`;
+}
+
+
+async function registrarEntrada() {
+    const dni = document.getElementById('dniEntrada').value.trim();
+    if (!dni) { alert('Ingrese DNI'); return; }
+    const res = await fetch('/api/asistencia/entrada', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ dni })
+    });
+    const data = await res.json();
+    if (data.success) {
+        alert(`✅ Entrada registrada: ${data.empleado} a las ${data.hora}`);
+        closeModal('modalEntrada');
+        location.reload();
+    } else {
+        alert(data.error || 'Error');
+    }
+}
+
+async function registrarSalida() {
+    const dni = document.getElementById('dniSalida').value.trim();
+    if (!dni) { alert('Ingrese DNI'); return; }
+    const res = await fetch('/api/asistencia/salida', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ dni })
+    });
+    const data = await res.json();
+    if (data.success) {
+        alert(`✅ Salida registrada: ${data.empleado} a las ${data.hora}`);
+        closeModal('modalSalida');
+        location.reload();
+    } else {
+        alert(data.error || 'Error');
+    }
+}
+
+let currentEmpId = null;
+async function verAsistencia(empId, nombre) {
+    currentEmpId = empId;
+    document.getElementById('detalleTitle').textContent = `Asistencia: ${nombre}`;
+    document.getElementById('downloadPdfBtn').href = `/api/asistencia/reporte/${empId}/pdf`;
+    openModal('modalDetalleAsistencia');
+    await cargarDetalle(empId);
+}
+
+async function cargarDetalle(empId) {
+    const desde = document.getElementById('filterDesde').value;
+    const hasta = document.getElementById('filterHasta').value;
+    let url = `/api/asistencia/empleado/${empId}`;
+    const params = [];
+    if (desde) params.push(`desde=${desde}`);
+    if (hasta) params.push(`hasta=${hasta}`);
+    if (params.length) url += '?' + params.join('&');
+
+    const res = await fetch(url);
+    const data = await res.json();
+    const body = document.getElementById('detalleBody');
+    if (data.length === 0) {
+        body.innerHTML = '<tr><td colspan="4" class="text-center text-muted">Sin registros</td></tr>';
+        return;
+    }
+    body.innerHTML = data.map(a => `
+        <tr>
+            <td>${a.fecha}</td>
+            <td>${a.entrada}</td>
+            <td>${a.salida}</td>
+            <td><span class="badge badge-${a.estado === 'completo' ? 'success' : 'warning'}">${a.estado}</span></td>
+        </tr>
+    `).join('');
+}
+
+document.getElementById('filterDesde')?.addEventListener('change', () => { if(currentEmpId) cargarDetalle(currentEmpId); });
+document.getElementById('filterHasta')?.addEventListener('change', () => { if(currentEmpId) cargarDetalle(currentEmpId); });
+
+function clickDia(fecha, empId, nombre) {
+    currentEmpId = empId;
+    document.getElementById('detalleTitle').textContent = `Asistencia: ${nombre} — ${fecha}`;
+    document.getElementById('downloadPdfBtn').href = `/api/asistencia/reporte/${empId}/pdf?fecha=${fecha}`;
+    openModal('modalDetalleAsistencia');
+    document.getElementById('filterDesde').value = fecha;
+    document.getElementById('filterHasta').value = fecha;
+    cargarDetalle(empId);
+}
+</script>
+{% endblock %}

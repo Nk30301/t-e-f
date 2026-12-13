@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Mi Asistencia{% endblock %}
+{% block page_title %}Mi Asistencia{% endblock %}
+
+{% block content %}
+<div id="miAsistenciaApp">
+    <div class="card mb-20">
+        <div class="card-header">
+            <h3>Mi Registro de Asistencia</h3>
+            <button class="btn btn-success btn-sm" onclick="descargarPDF()">📥 Descargar PDF</button>
+        </div>
+        <div class="card-body">
+            <div class="form-row mb-20">
+                <div class="form-group">
+                    <label>Desde</label>
+                    <input type="date" class="form-control" id="filterDesde" onchange="cargarMisAsistencias()">
+                </div>
+                <div class="form-group">
+                    <label>Hasta</label>
+                    <input type="date" class="form-control" id="filterHasta" onchange="cargarMisAsistencias()">
+                </div>
+            </div>
+
+            <div id="resumenHoras" style="text-align:center;padding:15px;background:var(--bg);border-radius:8px;margin-bottom:15px">
+                <div style="font-size:2rem;font-weight:700;color:var(--primary)" id="totalHoras">0</div>
+                <div class="font-sm text-muted">Horas Trabajadas en el período</div>
+            </div>
+
+            <div class="table-responsive">
+                <table>
+                    <thead>
+                        <tr><th>Fecha</th><th>Entrada</th><th>Salida</th><th>Estado</th></tr>
+                    </thead>
+                    <tbody id="asistenciaBody">
+                        <tr><td colspan="4" class="text-center text-muted">Cargando...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function cargarMisAsistencias() {
+    const desde = document.getElementById('filterDesde').value;
+    const hasta = document.getElementById('filterHasta').value;
+    let url = '/api/mi-asistencia';
+    const params = [];
+    if (desde) params.push('desde=' + desde);
+    if (hasta) params.push('hasta=' + hasta);
+    if (params.length) url += '?' + params.join('&');
+
+    try {
+        const res = await fetch(url);
+        const data = await res.json();
+        document.getElementById('totalHoras').textContent = data.total_horas || 0;
+
+        const body = document.getElementById('asistenciaBody');
+        if (!data.asistencias || data.asistencias.length === 0) {
+            body.innerHTML = '<tr><td colspan="4" class="text-center text-muted">Sin registros de asistencia</td></tr>';
+            return;
+        }
+        body.innerHTML = data.asistencias.map(a => '<tr>' +
+            '<td>' + a.fecha + '</td>' +
+            '<td>' + a.entrada + '</td>' +
+            '<td>' + a.salida + '</td>' +
+            '<td><span class="badge badge-' + (a.estado === 'completo' ? 'success' : 'warning') + '">' + a.estado + '</span></td>' +
+            '</tr>').join('');
+    } catch(e) {
+        document.getElementById('asistenciaBody').innerHTML = '<tr><td colspan="4" class="text-center text-danger">Error cargando datos</td></tr>';
+    }
+}
+
+function descargarPDF() {
+    const desde = document.getElementById('filterDesde').value;
+    const hasta = document.getElementById('filterHasta').value;
+    let url = '/api/mi-asistencia/pdf';
+    const params = [];
+    if (desde) params.push('desde=' + desde);
+    if (hasta) params.push('hasta=' + hasta);
+    if (params.length) url += '?' + params.join('&');
+    window.open(url, '_blank');
+}
+
+cargarMisAsistencias();
+</script>
+{% endblock %}

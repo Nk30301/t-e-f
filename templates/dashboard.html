@@ -1,0 +1,403 @@
+{% extends "base.html" %}
+{% block title %}Dashboard - Time for Events{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="stats-grid fade-in">
+    <div class="stat-card">
+        <div class="stat-icon green">💰</div>
+        <div class="stat-info">
+            <h4>${{ "{:,.0f}".format(ingresos_hoy) }}</h4>
+            <p>Ingresos Hoy</p>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon red">📤</div>
+        <div class="stat-info">
+            <h4>${{ "{:,.0f}".format(egresos_hoy) }}</h4>
+            <p>Egresos Hoy</p>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon {{ 'green' if ganancia_hoy >= 0 else 'red' }}">📈</div>
+        <div class="stat-info">
+            <h4>${{ "{:,.0f}".format(ganancia_hoy) }}</h4>
+            <p>Ganancias Hoy</p>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon brown">📊</div>
+        <div class="stat-info">
+            <h4>${{ "{:,.0f}".format(ingresos_mes) }}</h4>
+            <p>Ingresos del Mes</p>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon red">🧾</div>
+        <div class="stat-info">
+            <h4>${{ "{:,.0f}".format(egresos_mes) }}</h4>
+            <p>Egresos del Mes</p>
+        </div>
+    </div>
+    <div class="stat-card" style="cursor:pointer" onclick="abrirModalGanancias()" title="Ver y distribuir el resultado">
+        <div class="stat-icon {{ 'green' if ganancia_mes >= 0 else 'red' }}">💎</div>
+        <div class="stat-info">
+            <h4>${{ "{:,.0f}".format(ganancia_mes) }}</h4>
+            <p>Ganancias del Mes <span style="font-size:0.72rem;color:var(--primary)">(gestionar)</span></p>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon blue">🏪</div>
+        <div class="stat-info">
+            <h4>{{ ocupacion }}%</h4>
+            <p>Ocupación ({{ mesas_ocupadas }}/{{ total_mesas }})</p>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon orange">📝</div>
+        <div class="stat-info">
+            <h4>{{ pedidos_abiertos }}</h4>
+            <p>Pedidos Abiertos</p>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-20" style="border-left:4px solid var(--accent)">
+    <div class="card-body" style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap">
+        <div>
+            <div style="font-size:0.78rem;text-transform:uppercase;letter-spacing:1px;color:var(--text-muted);margin-bottom:4px">Ganancias del mes (resultado neto)</div>
+            <div style="font-size:1.1rem;color:var(--text)">Ingresos <strong>${{ "{:,.0f}".format(ingresos_mes) }}</strong> − Egresos <strong>${{ "{:,.0f}".format(egresos_mes) }}</strong> = <strong style="color:{{ 'var(--success)' if ganancia_mes >= 0 else 'var(--danger)' }};font-size:1.35rem">${{ "{:,.0f}".format(ganancia_mes) }}</strong></div>
+            <div class="font-sm text-muted" style="margin-top:4px">La ganancia neta es lo que queda después de cubrir los egresos. Podés distribuirlo para tener previsibilidad (impuestos, mercadería, sueldos, retiro, etc.).</div>
+        </div>
+        <button class="btn btn-primary" onclick="abrirModalGanancias()">Gestionar distribución</button>
+    </div>
+</div>
+
+<div class="dashboard-charts" style="display:grid;grid-template-columns:2fr 1fr;gap:20px">
+    <div class="card">
+        <div class="card-header">
+            <h3>📈 Ingresos Últimos 30 Días</h3>
+        </div>
+        <div class="card-body">
+            <canvas id="chartVentas" height="250"></canvas>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-header">
+            <h3>📅 Reservas de Hoy</h3>
+        </div>
+        <div class="card-body">
+            {% if reservas_hoy %}
+            {% for r in reservas_hoy %}
+            <div style="padding:10px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between">
+                <div>
+                    <strong>{{ r.nombre }} {{ r.apellido }}</strong><br>
+                    <span class="font-sm text-muted">{{ r.hora }} - {{ r.cantidad_personas }} personas</span>
+                </div>
+                <span class="badge badge-{{ 'warning' if r.estado == 'pendiente' else 'success' }}">{{ r.estado }}</span>
+            </div>
+            {% endfor %}
+            {% else %}
+            <div class="text-center text-muted" style="padding:30px">Sin reservas hoy</div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="card mt-20">
+    <div class="card-header">
+        <h3>📊 Resumen de Ocupación</h3>
+    </div>
+    <div class="card-body">
+        <div style="margin-bottom:15px">
+            <div class="flex-between mb-10">
+                <span>Ocupación Actual</span>
+                <span class="font-bold">{{ ocupacion }}%</span>
+            </div>
+            <div class="progress-bar">
+                <div class="progress-fill" style="width:{{ ocupacion }}%">{{ ocupacion }}%</div>
+            </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:15px;text-align:center">
+            <div>
+                <div style="font-size:1.5rem;font-weight:700;color:var(--success)">{{ mesas_ocupadas }}</div>
+                <div class="font-sm text-muted">Mesas Ocupadas</div>
+            </div>
+            <div>
+                <div style="font-size:1.5rem;font-weight:700;color:var(--text-muted)">{{ total_mesas - mesas_ocupadas }}</div>
+                <div class="font-sm text-muted">Mesas Disponibles</div>
+            </div>
+            <div>
+                <div style="font-size:1.5rem;font-weight:700;color:var(--primary)">{{ total_mesas }}</div>
+                <div class="font-sm text-muted">Total Mesas</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Ganancias -->
+<div class="modal-overlay" id="modalGanancias">
+    <div class="modal" style="max-width:860px;width:95vw">
+        <div class="modal-header">
+            <div>
+                <h3 style="margin-bottom:4px">Gestión de ganancias</h3>
+                <div class="font-sm text-muted">Distribuí la ganancia neta (ingresos − egresos) por porcentaje o monto fijo.</div>
+            </div>
+            <button class="modal-close" onclick="closeModal('modalGanancias')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:18px">
+                <label class="font-sm" style="font-weight:600;color:var(--text-light)">Período:</label>
+                <select class="form-control" id="gananciaPeriodo" style="width:auto;min-width:180px" onchange="cargarGanancias()">
+                    <option value="mes" selected>Mes actual</option>
+                    <option value="semana">Últimos 7 días</option>
+                    <option value="hoy">Hoy</option>
+                </select>
+                <span class="font-sm text-muted" id="gananciaLabel"></span>
+            </div>
+
+            <div class="ganancia-resumen-grid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px">
+                <div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:14px">
+                    <div class="font-sm text-muted">Ingresos</div>
+                    <div style="font-size:1.3rem;font-weight:700;color:var(--success)" id="gIngresos">$0</div>
+                </div>
+                <div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:14px">
+                    <div class="font-sm text-muted">Egresos</div>
+                    <div style="font-size:1.3rem;font-weight:700;color:var(--danger)" id="gEgresos">$0</div>
+                </div>
+                <div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:14px">
+                    <div class="font-sm text-muted">Ganancia neta</div>
+                    <div style="font-size:1.3rem;font-weight:700" id="gGanancia">$0</div>
+                </div>
+                <div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:14px">
+                    <div class="font-sm text-muted">Sin asignar</div>
+                    <div style="font-size:1.3rem;font-weight:700" id="gSaldo">$0</div>
+                </div>
+            </div>
+
+            <div class="card" style="margin-bottom:18px;box-shadow:none">
+                <div class="card-header" style="background:rgba(139,69,19,0.03)">
+                    <h3 style="font-size:0.95rem">Agregar destino</h3>
+                    <button class="btn btn-outline btn-sm" onclick="usarEjemplo()">Usar ejemplo</button>
+                </div>
+                <div class="card-body">
+                    <div class="destino-form-grid" style="display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:10px;align-items:end">
+                        <div class="form-group" style="margin:0">
+                            <label>Concepto</label>
+                            <input type="text" class="form-control" id="destNombre" placeholder="Ej: Impuestos, Mercadería, Sueldos, Mi retiro">
+                        </div>
+                        <div class="form-group" style="margin:0">
+                            <label>Tipo</label>
+                            <select class="form-control" id="destTipo" onchange="actualizarPlaceholderDestino()">
+                                <option value="porcentaje">Porcentaje (%)</option>
+                                <option value="monto">Monto fijo ($)</option>
+                            </select>
+                        </div>
+                        <div class="form-group" style="margin:0">
+                            <label id="destValorLabel">Valor (%)</label>
+                            <input type="number" class="form-control" id="destValor" min="0" step="0.01" placeholder="Ej: 30">
+                        </div>
+                        <button class="btn btn-primary" onclick="guardarDestino()" id="btnGuardarDestino">Agregar</button>
+                    </div>
+                    <div class="font-sm text-muted" style="margin-top:10px">Tip: usá porcentajes para que la distribución se ajuste automáticamente según el resultado del período.</div>
+                </div>
+            </div>
+
+            <div class="card" style="box-shadow:none;margin-bottom:0">
+                <div class="card-header">
+                    <h3 style="font-size:0.95rem">Distribución</h3>
+                    <span class="font-sm text-muted" id="gPorcentajeTotal"></span>
+                </div>
+                <div class="card-body" style="padding:0">
+                    <div class="table-responsive">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Concepto</th>
+                                    <th>Tipo</th>
+                                    <th>Valor</th>
+                                    <th>Monto asignado</th>
+                                    <th style="width:120px">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="destinosBody">
+                                <tr><td colspan="5" class="text-center text-muted" style="padding:24px">Cargando...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div id="gananciaAviso" class="font-sm" style="margin-top:12px"></div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="closeModal('modalGanancias')">Cerrar</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+    (function dibujarGraficoVentas() {
+        const canvas = document.getElementById('chartVentas');
+        if (!canvas || typeof Chart === 'undefined') return;
+        const graphData = {{ graph_data|tojson }};
+        new Chart(canvas.getContext('2d'), {
+            type: 'line',
+            data: {
+                labels: graphData.map(d => d.fecha),
+                datasets: [{
+                    label: 'Ingresos ($)',
+                    data: graphData.map(d => d.total),
+                    borderColor: '#8B4513',
+                    backgroundColor: 'rgba(139,69,19,0.1)',
+                    fill: true,
+                    tension: 0.4,
+                    pointRadius: 2
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    y: { beginAtZero: true, ticks: { callback: v => '$' + v.toLocaleString() } },
+                    x: { ticks: { maxTicksLimit: 10 } }
+                }
+            }
+        });
+    })();
+
+    let editDestinoId = null;
+    let destinosCache = {};
+
+    function fmtMoney(n) {
+        return '$' + Number(n || 0).toLocaleString('es-AR', {minimumFractionDigits: 0, maximumFractionDigits: 2});
+    }
+    function escapeHtml(str) {
+        return String(str || '').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+    }
+    function abrirModalGanancias() {
+        openModal('modalGanancias');
+        cargarGanancias();
+    }
+    function actualizarPlaceholderDestino() {
+        const tipo = document.getElementById('destTipo').value;
+        document.getElementById('destValorLabel').textContent = tipo === 'porcentaje' ? 'Valor (%)' : 'Valor ($)';
+        document.getElementById('destValor').placeholder = tipo === 'porcentaje' ? 'Ej: 30' : 'Ej: 15000';
+    }
+    async function cargarGanancias() {
+        const periodo = document.getElementById('gananciaPeriodo').value;
+        const body = document.getElementById('destinosBody');
+        body.innerHTML = '<tr><td colspan="5" class="text-center text-muted" style="padding:24px">Cargando...</td></tr>';
+        try {
+            const res = await fetch('/api/ganancias?periodo=' + encodeURIComponent(periodo));
+            const data = await res.json();
+            if (!data.success) { body.innerHTML = '<tr><td colspan="5" class="text-center text-danger">Error al cargar</td></tr>'; return; }
+            document.getElementById('gananciaLabel').textContent = data.label || '';
+            document.getElementById('gIngresos').textContent = fmtMoney(data.ingresos);
+            document.getElementById('gEgresos').textContent = fmtMoney(data.egresos);
+            const gEl = document.getElementById('gGanancia');
+            gEl.textContent = fmtMoney(data.ganancia);
+            gEl.style.color = data.ganancia >= 0 ? 'var(--success)' : 'var(--danger)';
+            const sEl = document.getElementById('gSaldo');
+            sEl.textContent = fmtMoney(data.saldo_sin_asignar);
+            sEl.style.color = data.saldo_sin_asignar < 0 ? 'var(--danger)' : (data.saldo_sin_asignar === 0 ? 'var(--success)' : 'var(--warning)');
+            document.getElementById('gPorcentajeTotal').textContent = 'Porcentajes asignados: ' + Number(data.total_porcentaje || 0).toLocaleString('es-AR', {maximumFractionDigits:2}) + '%';
+            const aviso = document.getElementById('gananciaAviso');
+            if (data.saldo_sin_asignar < 0) {
+                aviso.innerHTML = '<span style="color:var(--danger)">⚠️ La distribución supera el resultado del período. Ajustá montos o porcentajes.</span>';
+            } else if (data.ganancia > 0 && data.saldo_sin_asignar > 0) {
+                aviso.innerHTML = '<span style="color:var(--warning)">Quedan ' + fmtMoney(data.saldo_sin_asignar) + ' sin asignar.</span>';
+            } else if (data.ganancia > 0 && data.saldo_sin_asignar === 0) {
+                aviso.innerHTML = '<span style="color:var(--success)">✅ Resultado distribuido por completo.</span>';
+            } else if (data.ganancia <= 0) {
+                aviso.innerHTML = '<span style="color:var(--text-muted)">No hay ganancia neta positiva en este período para distribuir.</span>';
+            } else { aviso.innerHTML = ''; }
+            if (!data.destinos || data.destinos.length === 0) {
+                destinosCache = {};
+                body.innerHTML = '<tr><td colspan="5" class="text-center text-muted" style="padding:24px">Todavía no cargaste destinos. Agregá el primero arriba.</td></tr>';
+                return;
+            }
+            destinosCache = {};
+            data.destinos.forEach(d => { destinosCache[d.id] = d; });
+            body.innerHTML = data.destinos.map(d => {
+                const tipoLabel = d.tipo === 'porcentaje' ? 'Porcentaje' : 'Monto fijo';
+                const valorLabel = d.tipo === 'porcentaje' ? (Number(d.valor).toLocaleString('es-AR', {maximumFractionDigits:2}) + '%') : fmtMoney(d.valor);
+                return `<tr>
+                    <td><strong>${escapeHtml(d.nombre)}</strong></td>
+                    <td><span class="badge ${d.tipo === 'porcentaje' ? 'badge-primary' : 'badge-info'}">${tipoLabel}</span></td>
+                    <td>${valorLabel}</td>
+                    <td style="font-weight:700;color:var(--primary)">${fmtMoney(d.monto_calculado)}</td>
+                    <td><div style="display:flex;gap:6px">
+                        <button class="btn btn-outline btn-sm" onclick="editarDestinoPorId(${d.id})">✏️</button>
+                        <button class="btn btn-danger btn-sm" onclick="eliminarDestino(${d.id})">🗑️</button>
+                    </div></td>
+                </tr>`;
+            }).join('');
+        } catch (e) {
+            body.innerHTML = '<tr><td colspan="5" class="text-center text-danger" style="padding:24px">Error de conexión</td></tr>';
+        }
+    }
+    function editarDestinoPorId(id) {
+        const d = destinosCache[id];
+        if (!d) return;
+        editDestinoId = d.id;
+        document.getElementById('destNombre').value = d.nombre || '';
+        document.getElementById('destTipo').value = d.tipo || 'porcentaje';
+        document.getElementById('destValor').value = d.valor ?? '';
+        actualizarPlaceholderDestino();
+        document.getElementById('btnGuardarDestino').textContent = 'Guardar';
+        document.getElementById('destNombre').focus();
+    }
+    async function usarEjemplo() {
+        const ejemplo = [
+            { nombre: 'Impuestos', tipo: 'porcentaje', valor: 30 },
+            { nombre: 'Compra de mercadería', tipo: 'porcentaje', valor: 40 },
+            { nombre: 'Mi retiro', tipo: 'porcentaje', valor: 10 },
+            { nombre: 'Sueldos', tipo: 'porcentaje', valor: 20 }
+        ];
+        for (const item of ejemplo) {
+            const existe = Object.values(destinosCache).some(d => (d.nombre || '').toLowerCase() === item.nombre.toLowerCase());
+            if (existe) continue;
+            await fetch('/api/ganancias/destinos', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(item)
+            });
+        }
+        cargarGanancias();
+    }
+    function limpiarFormDestino() {
+        editDestinoId = null;
+        document.getElementById('destNombre').value = '';
+        document.getElementById('destValor').value = '';
+        document.getElementById('destTipo').value = 'porcentaje';
+        actualizarPlaceholderDestino();
+        document.getElementById('btnGuardarDestino').textContent = 'Agregar';
+    }
+    async function guardarDestino() {
+        const nombre = document.getElementById('destNombre').value.trim();
+        const tipo = document.getElementById('destTipo').value;
+        const valor = parseFloat(document.getElementById('destValor').value);
+        if (!nombre) { alert('Ingresá un concepto'); return; }
+        if (isNaN(valor) || valor < 0) { alert('Ingresá un valor válido'); return; }
+        if (tipo === 'porcentaje' && valor > 100) { alert('El porcentaje no puede superar 100%'); return; }
+        const url = editDestinoId ? ('/api/ganancias/destinos/' + editDestinoId) : '/api/ganancias/destinos';
+        const res = await fetch(url, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({nombre, tipo, valor}) });
+        const data = await res.json();
+        if (!data.success) { alert(data.error || 'Error al guardar'); return; }
+        limpiarFormDestino();
+        cargarGanancias();
+    }
+    async function eliminarDestino(id) {
+        if (!confirm('¿Eliminar este destino?')) return;
+        const res = await fetch('/api/ganancias/destinos/' + id, { method: 'DELETE' });
+        const data = await res.json();
+        if (!data.success) { alert(data.error || 'Error al eliminar'); return; }
+        if (editDestinoId === id) limpiarFormDestino();
+        cargarGanancias();
+    }
+</script>
+{% endblock %}

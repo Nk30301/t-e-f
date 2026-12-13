@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% block title %}Cocina - Time for Events{% endblock %}
+{% block page_title %}👨‍🍳 Cocina{% endblock %}
+
+{% block content %}
+<div class="flex-between mb-20">
+    <div>
+        <span class="font-sm text-muted">Pedidos pendientes: </span>
+        <span class="font-bold" id="totalPendientes">0</span>
+    </div>
+    <button class="btn btn-outline btn-sm" onclick="refreshCocina()">🔄 Actualizar</button>
+</div>
+
+<div id="cocinaGrid" style="display:grid;grid-template-columns:repeat(auto-fill, minmax(320px, 1fr));gap:20px">
+    <div class="text-center text-muted" style="padding:40px;grid-column:1/-1">Cargando pedidos...</div>
+</div>
+
+<div class="modal-overlay" id="modalMesaDetalle">
+    <div class="modal" style="max-width:500px">
+        <div class="modal-header">
+            <h3 id="modalMesaTitle">Mesa X</h3>
+            <button class="modal-close" onclick="closeModal('modalMesaDetalle')">&times;</button>
+        </div>
+        <div class="modal-body" id="modalMesaBody"></div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="closeModal('modalMesaDetalle')">Cerrar</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function refreshCocina() {
+    try {
+        const res = await fetch('/api/cocina/pedidos');
+        const data = await res.json();
+        const grid = document.getElementById('cocinaGrid');
+        let totalP = 0;
+
+        if (data.length === 0) {
+            grid.innerHTML = '<div class="text-center text-muted" style="padding:60px;grid-column:1/-1"><div style="font-size:3rem;margin-bottom:10px">✅</div>Sin pedidos pendientes</div>';
+            document.getElementById('totalPendientes').textContent = '0';
+            return;
+        }
+
+        let html = '';
+        data.forEach(pedido => {
+            const pendientes = pedido.items.filter(i => i.cocina_estado !== 'listo').length;
+            const listos = pedido.items.filter(i => i.cocina_estado === 'listo').length;
+            if (!pedido.entregado) totalP += pendientes;
+
+            let border = 'var(--border)';
+            let badgeClass = 'warning';
+            let badgeText = pendientes + ' pend.';
+            if (pedido.entregado) {
+                border = '#1565C0';
+                badgeClass = 'info';
+                badgeText = 'Entregado';
+            } else if (pendientes === 0 && pedido.items.length > 0) {
+                border = 'var(--success)';
+                badgeClass = 'success';
+                badgeText = 'Listo para entregar';
+            } else if (pendientes > 0) {
+                border = 'var(--warning)';
+            }
+
+            html += '<div class="card" style="border:2px solid ' + border + ';cursor:pointer;opacity:' + (pedido.entregado ? '0.7' : '1') + '" onclick="verMesa(' + pedido.pedido_id + ', \'' + pedido.mesa_nombre + '\')">';
+            html += '<div class="card-header" style="background:rgba(0,0,0,0.02)">';
+            html += '<h3 style="font-size:1rem">🍽️ ' + pedido.mesa_nombre + '</h3>';
+            html += '<span class="badge badge-' + badgeClass + '">' + badgeText + '</span>';
+            html += '</div>';
+            html += '<div class="card-body" style="padding:12px">';
+
+            pedido.items.forEach(item => {
+                const listo = item.cocina_estado === 'listo';
+                html += '<div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border)">';
+                html += '<div style="display:flex;align-items:center;gap:8px">';
+                html += '<span style="font-size:1.2rem">' + (listo ? '✅' : '⏳') + '</span>';
+                html += '<div>';
+                html += '<strong>' + item.producto + '</strong> x' + item.cantidad;
+                html += '<div style="font-size:0.75rem;color:var(--text-muted)">Silla ' + item.silla;
+                if (item.notas) html += ' · ' + item.notas;
+                html += '</div></div></div>';
+                if (pedido.entregado) {
+                    html += '<span class="badge badge-info" style="font-size:0.65rem">Entregado</span>';
+                } else if (listo) {
+                    html += '<button class="btn btn-outline btn-sm" onclick="event.stopPropagation();marcarPendiente(' + item.id + ')">Deshacer</button>';
+                } else {
+                    html += '<button class="btn btn-success btn-sm" onclick="event.stopPropagation();marcarListo(' + item.id + ')">Listo</button>';
+                }
+                html += '</div>';
+            });
+
+            html += '</div></div>';
+        });
+
+        grid.innerHTML = html;
+        document.getElementById('totalPendientes').textContent = totalP;
+    } catch(e) {
+        document.getElementById('cocinaGrid').innerHTML = '<div class="text-center text-danger" style="padding:40px;grid-column:1/-1">Error cargando pedidos</div>';
+    }
+}
+
+async function marcarListo(itemId) {
+    try {
+        await fetch('/api/cocina/item/' + itemId + '/listo', { method: 'POST' });
+        refreshCocina();
+    } catch(e) { alert('Error'); }
+}
+
+async function marcarPendiente(itemId) {
+    try {
+        await fetch('/api/cocina/item/' + itemId + '/pendiente', { method: 'POST' });
+        refreshCocina();
+    } catch(e) { alert('Error'); }
+}
+
+async function verMesa(pedidoId, mesaNombre) {
+    document.getElementById('modalMesaTitle').textContent = mesaNombre;
+    document.getElementById('modalMesaBody').innerHTML = '<div class="text-center text-muted">Cargando...</div>';
+    openModal('modalMesaDetalle');
+
+    try {
+        const res = await fetch('/api/cocina/pedidos');
+        const data = await res.json();
+        const pedido = data.find(p => p.pedido_id === pedidoId);
+        if (!pedido) {
+            document.getElementById('modalMesaBody').innerHTML = '<div class="text-center text-muted">Sin pedidos</div>';
+            return;
+        }
+
+        let html = '';
+        pedido.items.forEach(item => {
+            const listo = item.cocina_estado === 'listo';
+            html += '<div style="display:flex;align-items:center;justify-content:space-between;padding:12px;margin-bottom:8px;background:' + (listo ? '#E8F5E9' : '#FFF8E1') + ';border-radius:8px">';
+            html += '<div>';
+            html += '<strong>' + item.producto + '</strong> x' + item.cantidad;
+            html += '<div style="font-size:0.8rem;color:var(--text-muted)">Silla ' + item.silla;
+            if (item.notas) html += ' · 📝 ' + item.notas;
+            html += '</div></div>';
+            if (listo) {
+                html += '<button class="btn btn-outline btn-sm" onclick="marcarPendiente(' + item.id + ');verMesa(' + pedidoId + ',\'' + mesaNombre + '\')">Deshacer</button>';
+            } else {
+                html += '<button class="btn btn-success btn-sm" onclick="marcarListo(' + item.id + ');verMesa(' + pedidoId + ',\'' + mesaNombre + '\')">✅ Listo</button>';
+            }
+            html += '</div>';
+        });
+        document.getElementById('modalMesaBody').innerHTML = html;
+    } catch(e) {
+        document.getElementById('modalMesaBody').innerHTML = '<div class="text-center text-danger">Error</div>';
+    }
+}
+
+
+
+refreshCocina();
+setInterval(refreshCocina, 10000);
+</script>
+{% endblock %}

@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Time for Events{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    {% block head %}{% endblock %}
+</head>
+<body>
+    {% if current_user.is_authenticated and request.endpoint != 'login' %}
+    <div class="app-layout">
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-header" style="flex-direction:column;text-align:center;gap:10px">
+                {% if sucursal and sucursal.logo %}
+                <div class="sidebar-logo"><img src="{{ url_for('uploaded_file', filename=sucursal.logo) }}" style="width:110px;height:110px;object-fit:contain"></div>
+                {% else %}
+                <div class="sidebar-logo">☕</div>
+                {% endif %}
+                {% if current_user.rol != 'admin' and sucursal and sucursal.nombre %}
+                <div>
+                    <h2>{{ sucursal.nombre }}</h2>
+                </div>
+                {% endif %}
+            </div>
+            <nav class="sidebar-nav">
+                {% if current_user.rol == 'admin' %}
+                <a href="{{ url_for('negocio_ahora') }}" class="{{ 'active' if request.endpoint == 'negocio_ahora' }}">
+                    <span class="icon">🏪</span> Negocio Ahora
+                </a>
+                <a href="{{ url_for('dashboard') }}" class="{{ 'active' if request.endpoint == 'dashboard' }}">
+                    <span class="icon">📊</span> Dashboard
+                </a>
+                <a href="{{ url_for('movimientos') }}" class="{{ 'active' if request.endpoint == 'movimientos' }}">
+                    <span class="icon">💰</span> Movimientos
+                </a>
+                <a href="{{ url_for('reservas_admin') }}" class="{{ 'active' if request.endpoint == 'reservas_admin' }}">
+                    <span class="icon">📅</span> Reservas y Clientes
+                </a>
+                <a href="{{ url_for('asistencia') }}" class="{{ 'active' if request.endpoint == 'asistencia' }}">
+                    <span class="icon">📋</span> Asistencia
+                </a>
+                <a href="{{ url_for('agenda') }}" class="{{ 'active' if request.endpoint == 'agenda' }}">
+                    <span class="icon">📇</span> Agenda
+                </a>
+                <a href="{{ url_for('configuracion') }}" class="{{ 'active' if request.endpoint == 'configuracion' }}">
+                    <span class="icon">⚙️</span> Configuración
+                </a>
+                {% else %}
+                <a href="{{ url_for('negocio_ahora') }}" class="{{ 'active' if request.endpoint in ['negocio_ahora','seleccionar_rol'] }}">
+                    <span class="icon">🍽️</span> Mesas
+                </a>
+                <a href="{{ url_for('cocina') }}" class="{{ 'active' if request.endpoint == 'cocina' }}">
+                    <span class="icon">👨‍🍳</span> Cocina
+                </a>
+                <a href="{{ url_for('carta_empleado') }}" class="{{ 'active' if request.endpoint == 'carta_empleado' }}">
+                    <span class="icon">📄</span> Carta
+                </a>
+                <a href="{{ url_for('mi_asistencia') }}" class="{{ 'active' if request.endpoint == 'mi_asistencia' }}">
+                    <span class="icon">📋</span> Mi Asistencia
+                </a>
+                {% endif %}
+            </nav>
+            <div class="sidebar-section">
+                <div class="sidebar-section-title">ESTADO</div>
+                {% if current_user.rol != 'admin' %}
+                <div id="empleadoStatus" class="empleado-status">
+                    <div id="statusIndicator" class="status-row">
+                        <span id="statusDot" class="status-dot"></span>
+                        <span id="statusText" class="status-text">Verificando...</span>
+                    </div>
+                    <div id="statusActions" class="status-actions"></div>
+                </div>
+                {% endif %}
+            </div>
+            <div class="sidebar-footer">
+                <div class="user-info">
+                    <div class="user-avatar">{{ current_user.username[0]|upper }}</div>
+                    <div>
+                        <div class="user-name">{{ current_user.username }}</div>
+                        <div class="user-role">{{ current_user.rol|capitalize }}</div>
+                    </div>
+                </div>
+                <a href="{{ url_for('logout') }}" class="btn btn-outline btn-sm w-full logout-btn">Cerrar Sesión</a>
+            </div>
+        </aside>
+        <div class="sidebar-overlay" id="sidebarOverlay"></div>
+        <main class="main-content">
+            <div class="topbar">
+                <button class="btn btn-outline btn-sm menu-btn" onclick="document.getElementById('sidebar').classList.toggle('open')" id="menuToggle">☰</button>
+                <h1 class="page-title">{% block page_title %}{% endblock %}</h1>
+                <div class="topbar-actions">
+                    <div class="notif-wrap" style="position:relative">
+                        <button class="btn btn-outline btn-sm" onclick="toggleNotificaciones()" id="notifBtn">
+                            🔔 <span id="notifBadge" class="notif-badge" style="display:none">0</span>
+                        </button>
+                        <div class="notif-dropdown" id="notifDropdown">
+                            <div class="notif-header">
+                                <span>Notificaciones</span>
+                                <button class="btn btn-sm btn-outline" onclick="marcarTodasLeidas()">Marcar leídas</button>
+                            </div>
+                            <div class="notif-list" id="notifList">
+                                <div class="text-center text-muted" style="padding:20px">Cargando...</div>
+                            </div>
+                        </div>
+                    </div>
+                    {% if current_user.rol == 'admin' %}
+                    <div class="notif-wrap" style="position:relative">
+                        <button class="btn btn-outline btn-sm" onclick="toggleCumpleanos()" id="cumpleBtn" title="Próximos cumpleaños">
+                            🎂 <span id="cumpleBadge" class="notif-badge cumple-badge" style="display:none">0</span>
+                        </button>
+                        <div class="notif-dropdown cumple-dropdown" id="cumpleDropdown">
+                            <div class="notif-header">
+                                <span>🎂 Cumpleaños</span>
+                                <button class="btn btn-sm btn-outline" onclick="cargarCumpleanos(true)">Actualizar</button>
+                            </div>
+                            <div class="notif-list" id="cumpleList">
+                                <div class="text-center text-muted" style="padding:20px">Cargando...</div>
+                            </div>
+                        </div>
+                    </div>
+                    {% endif %}
+                    <button class="btn btn-outline btn-sm" onclick="toggleTheme()" title="Cambiar tema">🌙</button>
+                </div>
+            </div>
+            {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+            <div class="flash-messages">
+                {% for category, message in messages %}
+                <div class="alert alert-{{ category }}">{{ message }}</div>
+                {% endfor %}
+            </div>
+            {% endif %}
+            {% endwith %}
+            <div class="page-content">
+                {% block content %}{% endblock %}
+            </div>
+        </main>
+    </div>
+
+    <div class="pedido-panel" id="pedidoPanel">
+        <div class="pedido-panel-header">
+            <h3 id="pedidoPanelTitle">Mesa X</h3>
+            <button class="modal-close" onclick="closePedidoPanel()" style="color:white">&times;</button>
+        </div>
+        <div class="pedido-panel-body" id="pedidoPanelBody"></div>
+        <div class="pedido-panel-footer" id="pedidoPanelFooter"></div>
+    </div>
+    <div class="pedido-panel-overlay" id="pedidoPanelOverlay" onclick="closePedidoPanel()"></div>
+    {% else %}
+        {% block raw_content %}{% endblock %}
+    {% endif %}
+
+    <script>
+        function toggleTheme() {
+            const html = document.documentElement;
+            const current = html.getAttribute('data-theme');
+            const next = current === 'dark' ? 'light' : 'dark';
+            html.setAttribute('data-theme', next);
+            localStorage.setItem('theme', next);
+        }
+        (function() {
+            const saved = localStorage.getItem('theme');
+            if (saved) document.documentElement.setAttribute('data-theme', saved);
+        })();
+
+        // ==================== MODALES (GLOBAL) ====================
+        function openModal(id) {
+            const el = document.getElementById(id);
+            if (!el) { console.warn('Modal no encontrado:', id); return; }
+            el.classList.add('active');
+            document.body.classList.add('modal-open');
+        }
+
+        function closeModal(id) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.classList.remove('active');
+            if (!document.querySelector('.modal-overlay.active')) {
+                document.body.classList.remove('modal-open');
+            }
+        }
+
+        function closeAllModals() {
+            document.querySelectorAll('.modal-overlay.active').forEach(function(m) {
+                m.classList.remove('active');
+            });
+            document.body.classList.remove('modal-open');
+        }
+
+        document.addEventListener('click', function(e) {
+            if (e.target.classList && e.target.classList.contains('modal-overlay')) {
+                closeAllModals();
+            }
+        });
+
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') closeAllModals();
+        });
+
+        // Si una llamada AJAX es redirigida al login (sesión vencida), avisar
+        // en lugar de intentar parsear HTML como JSON y romper la página.
+        (function() {
+            const _fetchOriginal = window.fetch;
+            window.fetch = async function() {
+                const res = await _fetchOriginal.apply(this, arguments);
+                const ct = (res.headers.get('content-type') || '').toLowerCase();
+                if (res.redirected && ct.indexOf('text/html') !== -1) {
+                    window.location.href = '/login';
+                    throw new Error('Sesión expirada');
+                }
+                return res;
+            };
+        })();
+
+        window.addEventListener('unhandledrejection', function(e) {
+            console.error('Error no controlado:', e.reason);
+        });
+
+        function toggleNotificaciones() {
+            const dd = document.getElementById('notifDropdown');
+            dd.classList.toggle('active');
+            if (dd.classList.contains('active')) loadNotificaciones();
+        }
+
+        function escapeHtml(value) {
+            return String(value == null ? '' : value)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function pintarBadge(data) {
+            const badge = document.getElementById('notifBadge');
+            if (!badge) return;
+            const noLeidas = data.filter(n => !n.leida).length;
+            if (noLeidas > 0) {
+                badge.textContent = noLeidas > 99 ? '99+' : noLeidas;
+                badge.style.display = 'inline';
+            } else {
+                badge.style.display = 'none';
+            }
+        }
+
+        // Corta las peticiones que tardan demasiado: si el servidor se traba,
+        // no se acumulan conexiones y la página sigue respondiendo.
+        async function fetchConTiempo(url, options, ms) {
+            const controller = new AbortController();
+            const timer = setTimeout(function() { controller.abort(); }, ms || 15000);
+            try {
+                return await fetch(url, Object.assign({ signal: controller.signal }, options || {}));
+            } finally {
+                clearTimeout(timer);
+            }
+        }
+
+        async function fetchNotificaciones() {
+            const res = await fetchConTiempo('/api/notificaciones', null, 15000);
+            if (!res.ok) throw new Error('No se pudieron cargar las notificaciones');
+            return res.json();
+        }
+
+        async function loadNotificaciones() {
+            const list = document.getElementById('notifList');
+            try {
+                const data = await fetchNotificaciones();
+                pintarBadge(data);
+                if (data.length === 0) {
+                    list.innerHTML = '<div class="text-center text-muted" style="padding:20px">Sin notificaciones</div>';
+                    return;
+                }
+                list.innerHTML = data.map(n => {
+                    const id = escapeHtml(n.id);
+                    return `
+                    <div class="notif-item ${n.leida ? '' : 'no-leida'}" onclick="marcarLeida('${id}')">
+                        <div class="notif-titulo">${escapeHtml(n.titulo)}</div>
+                        <div class="notif-mensaje">${escapeHtml(n.mensaje)}</div>
+                        <div class="notif-fecha">${escapeHtml(n.fecha)}</div>
+                    </div>
+                `;
+                }).join('');
+            } catch(e) {
+                list.innerHTML = '<div class="text-center text-muted" style="padding:20px">No se pudieron cargar las notificaciones</div>';
+            }
+        }
+
+        let _notifPidiendo = false;
+
+        async function updateNotifBadge() {
+            if (_notifPidiendo) return;
+            _notifPidiendo = true;
+            try {
+                pintarBadge(await fetchNotificaciones());
+            } catch(e) {
+            } finally {
+                _notifPidiendo = false;
+            }
+        }
+
+        async function marcarLeida(id) {
+            try {
+                const res = await fetch(`/api/notificacion/${encodeURIComponent(id)}/leer`, {method:'POST'});
+                if (!res.ok) {
+                    const data = await res.json().catch(() => ({}));
+                    alert(data.error || 'No se pudo marcar la notificación como leída.');
+                    return;
+                }
+                loadNotificaciones();
+            } catch(e) {
+                alert('Error de conexión al marcar la notificación.');
+            }
+        }
+
+        async function marcarTodasLeidas() {
+            try {
+                const res = await fetch('/api/notificaciones/leer-todas', {method:'POST'});
+                if (!res.ok) {
+                    const data = await res.json().catch(() => ({}));
+                    alert(data.error || 'No se pudieron marcar las notificaciones como leídas.');
+                    return;
+                }
+                loadNotificaciones();
+            } catch(e) {
+                alert('Error de conexión al marcar las notificaciones.');
+            }
+        }
+
+        document.addEventListener('click', function(e) {
+            const dd = document.getElementById('notifDropdown');
+            const btn = document.getElementById('notifBtn');
+            if (dd && !dd.contains(e.target) && !btn.contains(e.target)) {
+                dd.classList.remove('active');
+            }
+        });
+
+        if (document.getElementById('notifBadge')) {
+            updateNotifBadge();
+            // Las reservas llegan a la planilla en tiempo real: refrescamos el
+            // contador para que aparezcan sin recargar la página.
+            setInterval(updateNotifBadge, 45000);
+        }
+
+        {% if current_user.rol == 'admin' %}
+        // ==================== BANDEJA DE CUMPLEAÑOS ====================
+        let _cumplePidiendo = false;
+
+        function toggleCumpleanos() {
+            const dd = document.getElementById('cumpleDropdown');
+            if (!dd) return;
+            dd.classList.toggle('active');
+            if (dd.classList.contains('active')) cargarCumpleanos();
+        }
+
+        function pintarCumpleBadge(data) {
+            const badge = document.getElementById('cumpleBadge');
+            if (!badge) return;
+            const hoy = parseInt(data.hoy, 10) || 0;
+            const semana = parseInt(data.semana, 10) || 0;
+            const total = hoy > 0 ? hoy : semana;
+            if (total > 0) {
+                badge.textContent = total > 99 ? '99+' : total;
+                badge.style.display = 'inline';
+                badge.classList.toggle('cumple-badge-semana', hoy === 0);
+                badge.title = hoy > 0
+                    ? hoy + (hoy === 1 ? ' cumpleaños hoy' : ' cumpleaños hoy')
+                    : semana + ' cumpleaños en los próximos 7 días';
+            } else {
+                badge.style.display = 'none';
+            }
+        }
+
+        function renderCumpleanos(data) {
+            const list = document.getElementById('cumpleList');
+            if (!list) return;
+            const items = Array.isArray(data.cumpleanos) ? data.cumpleanos : [];
+            if (!items.length) {
+                list.innerHTML = '<div class="text-center text-muted" style="padding:20px">No hay cumpleaños próximos.</div>';
+                return;
+            }
+            list.innerHTML = items.map(function (c) {
+                const nombre = [c.nombre, c.apellido].filter(Boolean).join(' ');
+                const clase = c.es_hoy ? ' cumple-hoy' : (c.en_semana ? ' cumple-semana' : '');
+                const etiqueta = c.es_hoy
+                    ? '🎉 ¡Hoy cumple años!'
+                    : (c.dias === 1 ? 'Mañana cumple años' : 'En ' + c.dias + ' días');
+                const telefono = String(c.telefono || '').replace(/\D/g, '');
+                const wa = telefono
+                    ? '<a class="cumple-wa" href="https://wa.me/' + telefono + '" target="_blank" rel="noopener">WhatsApp</a>'
+                    : '';
+                return '<div class="notif-item cumple-item' + clase + '">' +
+                    '<div class="cumple-head">' +
+                        '<div class="cumple-nombre">' + escapeHtml(nombre || 'Suscriptor') + '</div>' +
+                        '<div class="cumple-fecha">' + escapeHtml(c.fecha || '') + '</div>' +
+                    '</div>' +
+                    '<div class="cumple-meta">' + etiqueta + ' · cumple ' + escapeHtml(c.edad || '') + '</div>' +
+                    '<div class="cumple-acciones">' +
+                        '<button type="button" class="btn btn-sm btn-outline cumple-copiar" data-mensaje="' +
+                            escapeHtml(c.mensaje || '') + '" onclick="copiarFelicidad(this)">Copiar mensaje</button>' +
+                        wa +
+                    '</div>' +
+                '</div>';
+            }).join('');
+            if (data.warning) {
+                list.insertAdjacentHTML('afterbegin',
+                    '<div class="cumple-warning">' + escapeHtml(data.warning) + '</div>');
+            }
+        }
+
+        async function copiarFelicidad(btn) {
+            const mensaje = btn.getAttribute('data-mensaje') || '';
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    await navigator.clipboard.writeText(mensaje);
+                } else {
+                    const area = document.createElement('textarea');
+                    area.value = mensaje;
+                    area.style.position = 'fixed';
+                    area.style.opacity = '0';
+                    document.body.appendChild(area);
+                    area.select();
+                    document.execCommand('copy');
+                    area.remove();
+                }
+                const original = btn.textContent;
+                btn.textContent = '¡Copiado!';
+                setTimeout(function () { btn.textContent = original; }, 1600);
+            } catch (e) {
+                alert('No se pudo copiar. El mensaje es:\n\n' + mensaje);
+            }
+        }
+
+        async function cargarCumpleanos(forzar) {
+            const list = document.getElementById('cumpleList');
+            if (!list || _cumplePidiendo) return;
+            _cumplePidiendo = true;
+            try {
+                const res = await fetchConTiempo('/api/cumpleanos' + (forzar ? '?dias=45' : ''), null, 15000);
+                const data = await res.json().catch(function () { return {}; });
+                if (!res.ok || !data.success) {
+                    throw new Error(data.error || 'No se pudieron cargar los cumpleaños');
+                }
+                pintarCumpleBadge(data);
+                renderCumpleanos(data);
+            } catch (e) {
+                list.innerHTML = '<div class="text-center text-muted" style="padding:20px">No se pudieron cargar los cumpleaños.</div>';
+            } finally {
+                _cumplePidiendo = false;
+            }
+        }
+
+        async function actualizarCumpleBadge() {
+            if (_cumplePidiendo) return;
+            try {
+                const res = await fetchConTiempo('/api/cumpleanos?dias=45', null, 15000);
+                const data = await res.json().catch(function () { return {}; });
+                if (res.ok && data.success) pintarCumpleBadge(data);
+            } catch (e) {}
+        }
+
+        document.addEventListener('click', function (e) {
+            const dd = document.getElementById('cumpleDropdown');
+            const btn = document.getElementById('cumpleBtn');
+            if (dd && btn && !dd.contains(e.target) && !btn.contains(e.target)) {
+                dd.classList.remove('active');
+            }
+        });
+
+        if (document.getElementById('cumpleBadge')) {
+            actualizarCumpleBadge();
+            // Se recalcula solo: a medianoche el cumpleaños de hoy pasa a la lista.
+            setInterval(actualizarCumpleBadge, 300000);
+        }
+        {% endif %}
+
+        {% if current_user.rol != 'admin' %}
+        let _lastListas = new Set();
+        let _notifAudio = null;
+        let _cocinaPidiendo = false;
+
+        async function checkCocinaListas() {
+            if (_cocinaPidiendo) return;
+            _cocinaPidiendo = true;
+            try {
+                const res = await fetchConTiempo('/api/mesas/status', null, 12000);
+                const data = await res.json();
+                const actuales = new Set();
+                data.forEach(m => {
+                    if (m.todos_listos && m.items_count > 0) actuales.add(m.id);
+                });
+                const nuevas = [...actuales].filter(id => !_lastListas.has(id));
+                if (nuevas.length > 0 && _lastListas.size > 0) {
+                    try {
+                        if (!_notifAudio) {
+                            _notifAudio = new Audio('data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACAf39/f3+AgICAgH9/f39/gICAgIB/f39/f4CAgICAf39/f3+AgICAgH9/f3+AgICAgIB/f3+9/8AAQEBAP8AAQEBAf8AAQEBAP8AAQEBAP8AAQEBAP8AAQEBAP8AAQEBAP8AAQEBAP8AAQEBAP8AAQEBAP8AAQEBAP8=');
+                        }
+                        _notifAudio.currentTime = 0;
+                        _notifAudio.play().catch(()=>{});
+                    } catch(e){}
+                    const toast = document.createElement('div');
+                    toast.style.cssText = 'position:fixed;top:20px;right:20px;background:#2E7D32;color:white;padding:15px 20px;border-radius:10px;z-index:9999;font-weight:600;box-shadow:0 4px 15px rgba(0,0,0,0.3);animation:fadeIn 0.3s';
+                    toast.textContent = '✅ ¡Pedido listo para servir!';
+                    document.body.appendChild(toast);
+                    setTimeout(() => toast.remove(), 5000);
+                }
+                _lastListas = actuales;
+            } catch(e) {
+            } finally {
+                _cocinaPidiendo = false;
+            }
+        }
+        setInterval(checkCocinaListas, 10000);
+        {% endif %}
+
+        {% if current_user.rol != 'admin' %}
+        let _empleadoPidiendo = false;
+
+        async function checkEmpleadoStatus() {
+            if (_empleadoPidiendo) return;
+            _empleadoPidiendo = true;
+            try {
+                const res = await fetchConTiempo('/api/asistencia/estado', null, 12000);
+                const data = await res.json();
+                const dot = document.getElementById('statusDot');
+                const text = document.getElementById('statusText');
+                const actions = document.getElementById('statusActions');
+                if (!dot || !text || !actions) return;
+                if (data.trabajando) {
+                    dot.className = 'status-dot working';
+                    text.textContent = 'En trabajo';
+                    text.style.color = '#A5D6A7';
+                    actions.innerHTML = '<button class="btn btn-warning btn-sm w-full" onclick="openModalSalida()" style="font-size:0.75rem">📤 Salida</button>';
+                } else {
+                    dot.className = 'status-dot idle';
+                    text.textContent = 'No trabajando';
+                    text.style.color = '#EF9A9A';
+                    actions.innerHTML = '<button class="btn btn-success btn-sm w-full" onclick="openModalEntrada()" style="font-size:0.75rem">📥 Ingresar</button>';
+                }
+            } catch(e) {
+            } finally {
+                _empleadoPidiendo = false;
+            }
+        }
+
+        function openModalEntrada() {
+            let modal = document.getElementById('modalEmpleadoEntrada');
+            if (!modal) {
+                modal = document.createElement('div');
+                modal.id = 'modalEmpleadoEntrada';
+                modal.className = 'modal-overlay';
+                modal.innerHTML = '<div class="modal" style="max-width:350px"><div class="modal-header"><h3>Registrar Entrada</h3><button class="modal-close" onclick="closeEmpleadoModal()">&times;</button></div><div class="modal-body"><div class="form-group"><label>Tu DNI</label><input type="text" class="form-control" id="empDniEntrada" placeholder="Ingresá tu DNI"></div></div><div class="modal-footer"><button class="btn btn-outline" onclick="closeEmpleadoModal()">Cancelar</button><button class="btn btn-success" onclick="registrarMiEntrada()">✅ Entrar</button></div></div>';
+                document.body.appendChild(modal);
+            }
+            document.getElementById('empDniEntrada').value = '';
+            openModal(modal.id);
+        }
+
+        function openModalSalida() {
+            let modal = document.getElementById('modalEmpleadoSalida');
+            if (!modal) {
+                modal = document.createElement('div');
+                modal.id = 'modalEmpleadoSalida';
+                modal.className = 'modal-overlay';
+                modal.innerHTML = '<div class="modal" style="max-width:350px"><div class="modal-header"><h3>Registrar Salida</h3><button class="modal-close" onclick="closeEmpleadoModal2()">&times;</button></div><div class="modal-body"><div class="form-group"><label>Tu DNI</label><input type="text" class="form-control" id="empDniSalida" placeholder="Ingresá tu DNI"></div></div><div class="modal-footer"><button class="btn btn-outline" onclick="closeEmpleadoModal2()">Cancelar</button><button class="btn btn-warning" onclick="registrarMiSalida()">✅ Salir</button></div></div>';
+                document.body.appendChild(modal);
+            }
+            document.getElementById('empDniSalida').value = '';
+            openModal(modal.id);
+        }
+
+        function closeEmpleadoModal() { closeModal('modalEmpleadoEntrada'); }
+        function closeEmpleadoModal2() { closeModal('modalEmpleadoSalida'); }
+
+        async function registrarMiEntrada() {
+            const dni = document.getElementById('empDniEntrada').value.trim();
+            if (!dni) { alert('Ingresá tu DNI'); return; }
+            try {
+                const res = await fetch('/api/asistencia/entrada', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ dni }) });
+                const data = await res.json();
+                if (data.success) { closeEmpleadoModal(); alert('Entrada registrada a las ' + data.hora); checkEmpleadoStatus(); } else { alert(data.error || 'Error'); }
+            } catch(e) { alert('Error de conexión'); }
+        }
+
+        async function registrarMiSalida() {
+            const dni = document.getElementById('empDniSalida').value.trim();
+            if (!dni) { alert('Ingresá tu DNI'); return; }
+            try {
+                const res = await fetch('/api/asistencia/salida', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ dni }) });
+                const data = await res.json();
+                if (data.success) { closeEmpleadoModal2(); alert('Salida registrada a las ' + data.hora); checkEmpleadoStatus(); } else { alert(data.error || 'Error'); }
+            } catch(e) { alert('Error de conexión'); }
+        }
+
+        checkEmpleadoStatus();
+        setInterval(checkEmpleadoStatus, 30000);
+        {% endif %}
+
+        const mq = window.matchMedia('(max-width: 768px)');
+        function handleMQ(e) {
+            const btn = document.getElementById('menuToggle');
+            if (btn) btn.style.display = e.matches ? 'inline-flex' : 'none';
+            if (!e.matches) {
+                document.getElementById('sidebar').classList.remove('open');
+            }
+        }
+        mq.addEventListener('change', handleMQ);
+        handleMQ(mq);
+
+        document.getElementById('sidebarOverlay').addEventListener('click', function() {
+            document.getElementById('sidebar').classList.remove('open');
+        });
+
+        document.querySelectorAll('.sidebar-nav a').forEach(function(link) {
+            link.addEventListener('click', function() {
+                if (mq.matches) {
+                    document.getElementById('sidebar').classList.remove('open');
+                }
+            });
+        });
+    </script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

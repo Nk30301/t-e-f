@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Seleccionar Área - Time for Events</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <style>
+        .rol-page { min-height:100vh; display:flex; align-items:center; justify-content:center; background:linear-gradient(135deg, #3E2723 0%, #5D4037 50%, #8B4513 100%); }
+        .rol-card { background:var(--bg-card); border-radius:var(--radius); padding:40px; width:100%; max-width:500px; box-shadow:var(--shadow-lg); text-align:center; }
+        .rol-options { display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-top:30px; }
+        .rol-btn { padding:30px 20px; border:2px solid var(--border); border-radius:var(--radius); cursor:pointer; transition:all 0.2s; background:var(--bg-card); }
+        .rol-btn:hover { border-color:var(--primary); background:rgba(139,69,19,0.05); transform:translateY(-2px); }
+        .rol-btn .icon { font-size:2.5rem; margin-bottom:10px; }
+        .rol-btn h3 { margin:0 0 5px; color:var(--text); }
+        .rol-btn p { margin:0; font-size:0.8rem; color:var(--text-muted); }
+        .status-bar { padding:10px 20px; background:rgba(255,255,255,0.1); border-radius:8px; margin-top:20px; display:flex; align-items:center; justify-content:center; gap:8px; }
+        .status-dot { width:10px; height:10px; border-radius:50%; }
+        .status-dot.trabajando { background:#2E7D32; }
+        .status-dot.no-trabajando { background:#C62828; }
+    </style>
+</head>
+<body>
+    <div class="rol-page">
+        <div class="rol-card fade-in">
+            <div style="font-size:2.5rem;margin-bottom:10px">☕</div>
+            <h1 style="font-size:1.5rem;margin-bottom:5px">{{ current_user.empleado.nombre if current_user.empleado else current_user.username }}</h1>
+            <p class="text-muted">Seleccioná tu área de trabajo</p>
+
+            <div class="status-bar" id="statusBar">
+                <span class="status-dot" id="statusDot"></span>
+                <span id="statusText" style="color:white;font-size:0.85rem">Verificando...</span>
+            </div>
+
+            <div class="rol-options">
+                <div class="rol-btn" onclick="seleccionarRol('mesas')">
+                    <div class="icon">🍽️</div>
+                    <h3>Mesas</h3>
+                    <p>Atención al cliente, tomar pedidos</p>
+                </div>
+                <div class="rol-btn" onclick="seleccionarRol('cocina')">
+                    <div class="icon">👨‍🍳</div>
+                    <h3>Cocina</h3>
+                    <p>Preparar pedidos, marcar como listos</p>
+                </div>
+            </div>
+
+            <div style="margin-top:20px">
+                <a href="{{ url_for('logout') }}" style="color:var(--text-muted);font-size:0.85rem">Cerrar sesión</a>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    async function checkStatus() {
+        try {
+            const res = await fetch('/api/asistencia/estado');
+            const data = await res.json();
+            const dot = document.getElementById('statusDot');
+            const text = document.getElementById('statusText');
+            if (data.trabajando) {
+                dot.className = 'status-dot trabajando';
+                text.textContent = 'En trabajo - ' + (data.hora_entrada || '');
+            } else {
+                dot.className = 'status-dot no-trabajando';
+                text.textContent = 'No trabajando';
+            }
+        } catch(e) {}
+    }
+
+    function seleccionarRol(rol) {
+        sessionStorage.setItem('rol_trabajo', rol);
+        if (rol === 'mesas') {
+            window.location.href = '{{ url_for("negocio_ahora") }}';
+        } else {
+            window.location.href = '{{ url_for("cocina") }}';
+        }
+    }
+
+    checkStatus();
+    </script>
+</body>
+</html>

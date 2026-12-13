@@ -1,0 +1,27 @@
+# ---------- Python ----------
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# ---------- Base de datos local (datos reales de clientes) ----------
+instance/
+*.db
+
+# ---------- Credenciales: NUNCA subir a GitHub ----------
+# Clave de la cuenta de servicio de Google Sheets.
+credentials_tfe.json
+.env
+*.pem
+
+# ---------- Sistema / editores ----------
+Thumbs.db
+desktop.ini
+.DS_Store
+*.log
+
+# Nota: la carpeta uploads/ (logos e imágenes del negocio) SÍ se sube,
+# porque la aplicación la necesita para mostrar las imágenes.
+# Si preferís no subirla, descomentá la siguiente línea:
+# uploads/

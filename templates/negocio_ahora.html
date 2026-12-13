@@ -1,0 +1,706 @@
+{% extends "base.html" %}
+{% block title %}Negocio Ahora - Time for Events{% endblock %}
+{% block page_title %}Negocio Ahora{% endblock %}
+
+{% block content %}
+<div id="negocioFullscreen">
+<button type="button" class="fullscreen-exit" onclick="toggleFullscreen()" title="Salir de pantalla completa">✕</button>
+<div class="tabs mb-20">
+    <button class="tab active" id="tabBtnPlano" onclick="switchTabNegocio('plano')">🗺️ Plano en Vivo</button>
+    <button class="tab" id="tabBtnCierres" onclick="switchTabNegocio('cierres')">🧾 Últimos Cierres</button>
+    {% if current_user.rol == 'admin' %}
+    <button class="tab" id="tabBtnActividad" onclick="switchTabNegocio('actividad')">📡 Actividad</button>
+    {% endif %}
+</div>
+
+<div class="tab-content active" id="tabContentPlano">
+    <div class="flex-between mb-20">
+        <div>
+            <span class="font-sm text-muted">Ocupación: </span>
+            <span class="font-bold" id="ocupacionGlobal">{{ ocupacion }}%</span>
+            <span class="font-sm text-muted"> ({{ mesas_ocupadas }}/{{ total_mesas }} mesas)</span>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center">
+            <span class="font-sm text-muted" id="lastUpdate">Actualizando...</span>
+            <button class="btn btn-outline btn-sm" onclick="refreshAll()">🔄 Actualizar</button>
+            <button class="btn btn-outline btn-sm" id="btnFullscreen" onclick="toggleFullscreen()" title="Pantalla completa">⛶</button>
+        </div>
+    </div>
+
+    <div style="background:var(--bg-card);border-radius:var(--radius);border:1px solid var(--border);padding:20px;min-height:500px;position:relative" id="floorPlanLive">
+        {% for m in mesas_data %}
+        <div class="mesa-element" id="mesa-{{ m.id }}" style="left:{{ m.pos_x }}px;top:{{ m.pos_y }}px;width:{{ m.ancho }}px;height:{{ m.alto }}px;min-width:{{ m.ancho }}px;min-height:{{ m.alto }}px;cursor:pointer" data-mesa-id="{{ m.id }}" data-mesa-num="{{ m.numero }}" data-mesa-nombre="{{ m.nombre }}" data-sillas='{{ m.sillas|tojson }}' data-empleado-id="{{ m.empleado_id or '' }}">
+            {% for silla in m.sillas %}
+            <div class="silla" style="left:{{ silla.x + m.ancho / 2 }}px;top:{{ silla.y + m.alto / 2 }}px">{{ silla.id }}</div>
+            {% endfor %}
+            <div class="mesa-shape {{ m.forma }} {{ 'ocupada' if m.ocupada }}">
+                <span class="mesa-numero">{{ m.nombre }}</span>
+               <!-- <span class="mesa-cap">{{ m.capacidad }} personas</span> -->
+                <span class="mesa-extra" id="mesa-extra-{{ m.id }}"></span>
+            </div>
+        </div>
+        {% endfor %}
+        {% if not mesas_data %}
+        <div class="text-center text-muted" style="padding:60px">No hay mesas configuradas.</div>
+        {% endif %}
+    </div>
+</div>
+
+<div class="tab-content" id="tabContentCierres">
+    <div class="flex-between mb-20">
+        <div>
+            <span class="font-sm text-muted">Mostrando los últimos </span>
+            <span class="font-bold" id="cantCierres">0</span>
+            <span class="font-sm text-muted"> cierres</span>
+        </div>
+        <button class="btn btn-outline btn-sm" onclick="loadUltimosCierres()">🔄 Actualizar</button>
+    </div>
+    <div class="table-responsive" style="background:var(--bg-card);border-radius:var(--radius);border:1px solid var(--border)">
+        <table>
+            <thead>
+                <tr>
+                    <th>Mesa</th>
+                    <th>Fecha</th>
+                    <th>Colaborador</th>
+                    <th>Items</th>
+                    <th>Total</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody id="cierresTableBody">
+                <tr><td colspan="6" class="text-center text-muted" style="padding:30px">Cargando...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% if current_user.rol == 'admin' %}
+<div class="tab-content" id="tabContentActividad">
+    <div class="flex-between mb-20" style="flex-wrap:wrap;gap:10px">
+        <div class="tabs" style="margin-bottom:0">
+            <button class="tab active" id="subTabActividadHoy" onclick="cambiarDiaActividad('hoy')">📅 Hoy</button>
+            <button class="tab" id="subTabActividadAyer" onclick="cambiarDiaActividad('ayer')">🕓 Ayer</button>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <span class="font-sm text-muted" id="actividadUpdate"></span>
+            <button class="btn btn-outline btn-sm" onclick="cargarActividad()">🔄 Actualizar</button>
+            <button class="btn btn-primary btn-sm" onclick="descargarActividadPdf()">⬇️ Descargar PDF</button>
+        </div>
+    </div>
+    <div id="actividadContenido">
+        <div class="text-center text-muted" style="padding:40px">Cargando...</div>
+    </div>
+</div>
+{% endif %}
+
+<div class="modal-overlay" id="modalAgregarItem">
+    <div class="modal">
+        <div class="modal-header">
+            <h3>Agregar Producto</h3>
+            <button class="modal-close" onclick="closeModal('modalAgregarItem')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label>Silla</label>
+                <select class="form-control" id="sillaSelect"></select>
+            </div>
+            <div class="form-group">
+                <label>Categoría</label>
+                <select class="form-control" id="categoriaSelect" onchange="filtrarProductos()">
+                    <option value="">Seleccionar categoría</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Producto</label>
+                <select class="form-control" id="productoSelect" onchange="updatePrecio()"></select>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Cantidad</label>
+                    <input type="number" class="form-control" id="cantidadInput" value="1" min="1">
+                </div>
+                <div class="form-group">
+                    <label>Precio</label>
+                    <input type="text" class="form-control" id="precioInput" readonly>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>Notas</label>
+                <input type="text" class="form-control" id="notasItemInput" placeholder="Ej: sin azúcar, caliente...">
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="closeModal('modalAgregarItem')">Cancelar</button>
+            <button class="btn btn-primary" onclick="agregarItemPedido()">Agregar</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="modalAsignarMesero">
+    <div class="modal" style="max-width:400px">
+        <div class="modal-header">
+            <h3>Asignar Colaborador</h3>
+            <button class="modal-close" onclick="closeModal('modalAsignarMesero')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label>Colaborador a cargo</label>
+                <select class="form-control" id="empleadoSelect"></select>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-outline" onclick="closeModal('modalAsignarMesero')">Cancelar</button>
+            <button class="btn btn-primary" onclick="asignarMesero()">Asignar</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="modalDetalleCierre">
+    <div class="modal" style="max-width:550px">
+        <div class="modal-header">
+            <h3 id="detalleCierreTitle">Detalle del cierre</h3>
+            <button class="modal-close" onclick="closeModal('modalDetalleCierre')">&times;</button>
+        </div>
+        <div class="modal-body" id="detalleCierreBody"></div>
+    </div>
+</div>
+</div><!-- /negocioFullscreen -->
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+let menuData = [];
+let currentMesaId = null;
+let currentPedidoId = null;
+let currentMesaSillas = [];
+let sillasConItems = [];
+let ultimaSillaMesa = {};
+
+async function loadMenu() {
+    try {
+        const res = await fetch('/api/menu');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        menuData = await res.json();
+        const catSelect = document.getElementById('categoriaSelect');
+        catSelect.innerHTML = '<option value="">Seleccionar categoría</option>';
+        menuData.forEach(cat => {
+            catSelect.innerHTML += '<option value="' + cat.id + '">' + cat.nombre + '</option>';
+        });
+    } catch(e) { console.error('Error cargando menu:', e); }
+}
+
+function filtrarProductos() {
+    const catId = parseInt(document.getElementById('categoriaSelect').value);
+    const prodSelect = document.getElementById('productoSelect');
+    prodSelect.innerHTML = '<option value="">Seleccionar producto</option>';
+    const cat = menuData.find(c => c.id === catId);
+    if (cat) {
+        cat.productos.forEach(p => {
+            prodSelect.innerHTML += '<option value="' + p.id + '" data-precio="' + p.precio + '">' + p.nombre + ' - $' + p.precio + '</option>';
+        });
+    }
+    updatePrecio();
+}
+
+function updatePrecio() {
+    const opt = document.getElementById('productoSelect').selectedOptions[0];
+    const precio = opt ? opt.dataset.precio : 0;
+    document.getElementById('precioInput').value = '$' + (precio || 0);
+}
+
+async function openPedidoMesa(mesaId, mesaNum, mesaName, sillas) {
+    currentMesaId = mesaId;
+    currentMesaSillas = sillas || [];
+    document.getElementById('pedidoPanelTitle').textContent = mesaName;
+    document.getElementById('pedidoPanel').classList.add('active');
+    document.getElementById('pedidoPanelBody').innerHTML = '<div class="text-center text-muted" style="padding:40px">Cargando...</div>';
+
+    try {
+        const res = await fetch('/api/mesa/' + mesaId + '/pedido');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        renderPedido(data, mesaId);
+    } catch(e) {
+        document.getElementById('pedidoPanelBody').innerHTML = '<div class="text-center text-danger" style="padding:40px">Error cargando pedido</div>';
+    }
+}
+
+function renderPedido(data, mesaId) {
+    const body = document.getElementById('pedidoPanelBody');
+    const footer = document.getElementById('pedidoPanelFooter');
+
+    let meseroHtml = '';
+    if (data.pedido && data.pedido.empleado_nombre) {
+        meseroHtml = '<div style="padding:8px 12px;background:#E8F5E9;border-radius:8px;margin-bottom:10px;font-size:0.85rem">👤 Atendiendo: <strong>' + data.pedido.empleado_nombre + '</strong></div>';
+    } else if (data.pedido) {
+        meseroHtml = '<div style="padding:8px 12px;background:#FFF8E1;border-radius:8px;margin-bottom:10px;font-size:0.85rem">⚠️ Sin colaborador asignado - <a href="#" onclick="openModalAsignarMesero(' + data.pedido.id + ');return false" style="color:var(--primary)">Asignar</a></div>';
+    }
+
+    if (!data.pedido) {
+        sillasConItems = [];
+        body.innerHTML = '<div class="text-center" style="padding:30px"><div style="font-size:3rem;margin-bottom:10px">🍽️</div><p class="text-muted">Sin pedido abierto</p><p class="font-sm text-muted">Al agregar el primer item se crea el pedido automáticamente</p></div>';
+        footer.innerHTML = '<button class="btn btn-primary w-full" onclick="openModalAgregarItem(' + mesaId + ')">➕ Agregar Primer Item</button>';
+        return;
+    }
+
+    currentPedidoId = data.pedido.id;
+    const items = data.items || [];
+    const sillasMap = {};
+    items.forEach(item => {
+        const silla = item.silla || 'General';
+        if (!sillasMap[silla]) sillasMap[silla] = [];
+        sillasMap[silla].push(item);
+    });
+    sillasConItems = Object.keys(sillasMap);
+
+    let html = meseroHtml;
+    if (items.length === 0) {
+        html += '<div class="text-center text-muted" style="padding:20px">Pedido abierto sin items</div>';
+    } else {
+        const sillasKeys = Object.keys(sillasMap).sort();
+        sillasKeys.forEach(silla => {
+            const sillaItems = sillasMap[silla];
+            html += '<div class="silla-pedido"><div class="silla-pedido-header"><span>💺 Silla ' + silla + '</span></div>';
+            sillaItems.forEach(item => {
+                html += '<div class="silla-pedido-item"><div><strong>' + (item.producto || '?') + '</strong> x' + item.cantidad;
+                if (item.notas) html += '<br><small class="text-muted">📝 ' + item.notas + '</small>';
+                html += ' <span class="badge badge-' + (item.estado === 'pendiente' ? 'warning' : 'success') + '" style="margin-left:5px">' + item.estado + '</span>';
+                html += '</div><div style="text-align:right">$' + item.subtotal;
+                html += ' <button class="btn btn-danger btn-sm" style="margin-top:3px;padding:2px 6px" onclick="eliminarItem(' + item.id + ')">✕</button>';
+                html += '</div></div>';
+            });
+            html += '</div>';
+        });
+    }
+
+    body.innerHTML = html;
+
+    let footerHtml = '<div class="flex-between mb-10"><span class="font-bold">Total:</span><span class="font-bold" style="font-size:1.2rem;color:var(--primary)">$' + (data.pedido.total || 0) + '</span></div>';
+    footerHtml += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn btn-primary" onclick="openModalAgregarItem(' + mesaId + ')">➕ Agregar</button><button class="btn btn-warning" onclick="openModalAsignarMesero(' + currentPedidoId + ')">👤 Colaborador</button></div>';
+
+    const tieneItems = items.length > 0;
+    const todosListos = tieneItems && items.every(i => i.cocina_estado === 'listo');
+    const pedidoEntregado = data.pedido.entregado;
+
+    if (tieneItems && todosListos && !pedidoEntregado) {
+        footerHtml += '<div style="margin-top:8px"><button class="btn btn-primary w-full" onclick="entregarPedido(' + currentPedidoId + ')" style="background:#1565C0;border-color:#1565C0">✅ Entregado a Mesa</button></div>';
+    } else if (pedidoEntregado) {
+        footerHtml += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px"><button class="btn btn-success" onclick="cerrarPedido(' + currentPedidoId + ')">💵 Cerrar y Cobrar</button><button class="btn btn-outline" onclick="closePedidoPanel()">Cerrar</button></div>';
+    } else if (tieneItems) {
+        footerHtml += '<div style="margin-top:8px;padding:10px;background:#FFF8E1;border-radius:8px;text-align:center;font-size:0.85rem;color:#E65100">🍳 En preparación - esperando cocina</div>';
+    }
+
+    footer.innerHTML = footerHtml;
+}
+
+function openModalAgregarItem(mesaId) {
+    currentMesaId = mesaId;
+    const sillaSelect = document.getElementById('sillaSelect');
+    sillaSelect.innerHTML = '';
+    if (currentMesaSillas && currentMesaSillas.length > 0) {
+        currentMesaSillas.forEach(s => {
+            const id = s.id || s;
+            sillaSelect.innerHTML += '<option value="' + id + '">Silla ' + id + '</option>';
+        });
+    } else {
+        for (let i = 0; i < 10; i++) {
+            const letter = String.fromCharCode(65 + i);
+            sillaSelect.innerHTML += '<option value="' + letter + '">Silla ' + letter + '</option>';
+        }
+    }
+    // Elegir la silla que sigue: primero la que todavía no tiene items
+    // ("la que falta"); si todas ya tienen, la siguiente a la última usada.
+    const opciones = Array.from(sillaSelect.options).map(o => o.value);
+    if (opciones.length > 0) {
+        let seleccion;
+        const faltan = opciones.filter(o => sillasConItems.indexOf(o) === -1);
+        if (faltan.length > 0) {
+            seleccion = faltan[0];
+        } else {
+            const ultima = ultimaSillaMesa[mesaId];
+            const idx = (ultima != null) ? opciones.indexOf(ultima) : -1;
+            seleccion = opciones[(idx + 1) % opciones.length];
+        }
+        sillaSelect.value = seleccion;
+    }
+    document.getElementById('cantidadInput').value = 1;
+    document.getElementById('notasItemInput').value = '';
+    document.getElementById('categoriaSelect').value = '';
+    document.getElementById('productoSelect').innerHTML = '<option value="">Seleccionar producto</option>';
+    document.getElementById('precioInput').value = '$0';
+    openModal('modalAgregarItem');
+}
+
+async function agregarItemPedido() {
+    const productoId = document.getElementById('productoSelect').value;
+    const silla = document.getElementById('sillaSelect').value;
+    const cantidad = parseInt(document.getElementById('cantidadInput').value) || 1;
+    const notas = document.getElementById('notasItemInput').value;
+    if (!productoId) { alert('Seleccioná un producto'); return; }
+    try {
+        const res = await fetch('/api/pedido/agregar-item', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ mesa_id: currentMesaId, producto_id: parseInt(productoId), silla: silla, cantidad: cantidad, notas: notas })
+        });
+        const data = await res.json();
+        if (data.success) {
+            closeModal('modalAgregarItem');
+            if (sillasConItems.indexOf(silla) === -1) sillasConItems.push(silla);
+            ultimaSillaMesa[currentMesaId] = silla;
+            refreshAll();
+            openPedidoMesa(currentMesaId, 0, document.getElementById('pedidoPanelTitle').textContent, currentMesaSillas);
+        } else {
+            alert(data.error || 'Error');
+        }
+    } catch(e) { alert('Error de conexión'); }
+}
+
+async function eliminarItem(itemId) {
+    if (!confirm('¿Eliminar este item?')) return;
+    try {
+        await fetch('/api/pedido/item/' + itemId + '/eliminar', {method: 'POST'});
+        refreshAll();
+        openPedidoMesa(currentMesaId, 0, document.getElementById('pedidoPanelTitle').textContent, currentMesaSillas);
+    } catch(e) { alert('Error'); }
+}
+
+async function cerrarPedido(pedidoId) {
+    if (!confirm('¿Cerrar este pedido y cobrar?')) return;
+    try {
+        const res = await fetch('/api/pedido/' + pedidoId + '/cerrar', {method: 'POST'});
+        const data = await res.json();
+        if (data.success) {
+            alert('Pedido cerrado. Total: $' + data.total);
+            closePedidoPanel();
+            refreshAll();
+        }
+    } catch(e) { alert('Error'); }
+}
+
+async function entregarPedido(pedidoId) {
+    try {
+        const res = await fetch('/api/pedido/' + pedidoId + '/entregar', {method: 'POST'});
+        const data = await res.json();
+        if (data.success) {
+            refreshAll();
+            openPedidoMesa(currentMesaId, 0, document.getElementById('pedidoPanelTitle').textContent, currentMesaSillas);
+        }
+    } catch(e) { alert('Error'); }
+}
+
+function openModalAsignarMesero(pedidoId) {
+    currentPedidoId = pedidoId;
+    const select = document.getElementById('empleadoSelect');
+    select.innerHTML = '<option value="">Sin colaborador</option>';
+    fetch('/api/asistencia/empleados-activos')
+        .then(r => r.json())
+        .then(data => {
+            (data.empleados || []).forEach(emp => {
+                select.innerHTML += '<option value="' + emp.id + '">' + emp.nombre + ' ' + emp.apellido + '</option>';
+            });
+        })
+        .catch(() => {});
+    openModal('modalAsignarMesero');
+}
+
+async function asignarMesero() {
+    const empleadoId = document.getElementById('empleadoSelect').value;
+    try {
+        await fetch('/api/pedido/' + currentPedidoId + '/asignar-mesero', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({empleado_id: empleadoId ? parseInt(empleadoId) : null})
+        });
+        closeModal('modalAsignarMesero');
+        refreshAll();
+        openPedidoMesa(currentMesaId, 0, document.getElementById('pedidoPanelTitle').textContent, currentMesaSillas);
+    } catch(e) { alert('Error'); }
+}
+
+function closePedidoPanel() { document.getElementById('pedidoPanel').classList.remove('active'); }
+
+let ultimosCierresData = [];
+
+function switchTabNegocio(tab) {
+    document.getElementById('tabBtnPlano').classList.toggle('active', tab === 'plano');
+    document.getElementById('tabBtnCierres').classList.toggle('active', tab === 'cierres');
+    document.getElementById('tabContentPlano').classList.toggle('active', tab === 'plano');
+    document.getElementById('tabContentCierres').classList.toggle('active', tab === 'cierres');
+    const btnActividad = document.getElementById('tabBtnActividad');
+    const contActividad = document.getElementById('tabContentActividad');
+    if (btnActividad) btnActividad.classList.toggle('active', tab === 'actividad');
+    if (contActividad) contActividad.classList.toggle('active', tab === 'actividad');
+    if (tab === 'cierres') loadUltimosCierres();
+    if (tab === 'actividad') cargarActividad();
+}
+
+// ==================== PANTALLA COMPLETA DEL PLANO ====================
+// Al entrar a pantalla completa movemos el panel de pedido dentro del plano
+// para que se vea; al salir lo devolvemos a su lugar original.
+function toggleFullscreen() {
+    const el = document.getElementById('negocioFullscreen');
+    if (!el) return;
+    if (document.fullscreenElement) {
+        document.exitFullscreen();
+    } else if (el.requestFullscreen) {
+        el.requestFullscreen();
+    } else if (el.webkitRequestFullscreen) {
+        el.webkitRequestFullscreen();
+    } else if (el.msRequestFullscreen) {
+        el.msRequestFullscreen();
+    }
+}
+
+function moverPanelPedido(dentro) {
+    const panel = document.getElementById('pedidoPanel');
+    const overlay = document.getElementById('pedidoPanelOverlay');
+    const cont = document.getElementById('negocioFullscreen');
+    if (!panel || !cont) return;
+    if (dentro) {
+        if (panel.parentElement !== cont) cont.appendChild(panel);
+        if (overlay && overlay.parentElement !== cont) cont.appendChild(overlay);
+    } else {
+        if (panel.parentElement === cont) document.body.appendChild(panel);
+        if (overlay && overlay.parentElement === cont) document.body.appendChild(overlay);
+    }
+}
+
+function alCambiarFullscreen() {
+    const activo = !!document.fullscreenElement;
+    moverPanelPedido(activo);
+    const btn = document.getElementById('btnFullscreen');
+    if (btn) btn.textContent = activo ? '✕' : '⛶';
+}
+document.addEventListener('fullscreenchange', alCambiarFullscreen);
+document.addEventListener('webkitfullscreenchange', alCambiarFullscreen);
+
+async function loadUltimosCierres() {
+    const tbody = document.getElementById('cierresTableBody');
+    tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted" style="padding:30px">Cargando...</td></tr>';
+    try {
+        const res = await fetch('/api/negocio-ahora/ultimos-cierres');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        ultimosCierresData = await res.json();
+        document.getElementById('cantCierres').textContent = ultimosCierresData.length;
+        if (ultimosCierresData.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted" style="padding:30px">No hay cierres registrados todavía</td></tr>';
+            return;
+        }
+        let html = '';
+        ultimosCierresData.forEach((c, idx) => {
+            html += '<tr style="cursor:pointer" onclick="verDetalleCierre(' + idx + ')">';
+            html += '<td><strong>' + c.mesa_nombre + '</strong></td>';
+            html += '<td>' + c.fecha + '</td>';
+            html += '<td>' + (c.empleado || '<span class="text-muted">Sin asignar</span>') + '</td>';
+            html += '<td>' + c.items_count + '</td>';
+            html += '<td><strong>$' + c.total + '</strong></td>';
+            html += '<td><button class="btn btn-outline btn-sm" onclick="event.stopPropagation();verDetalleCierre(' + idx + ')">👁️ Ver</button></td>';
+            html += '</tr>';
+        });
+        tbody.innerHTML = html;
+    } catch(e) {
+        tbody.innerHTML = '<tr><td colspan="6" class="text-center text-danger" style="padding:30px">Error cargando los cierres</td></tr>';
+    }
+}
+
+function verDetalleCierre(idx) {
+    const c = ultimosCierresData[idx];
+    if (!c) return;
+    document.getElementById('detalleCierreTitle').textContent = c.mesa_nombre + ' · ' + c.fecha;
+    const sillasMap = {};
+    (c.items || []).forEach(item => {
+        const silla = item.silla || 'General';
+        if (!sillasMap[silla]) sillasMap[silla] = [];
+        sillasMap[silla].push(item);
+    });
+
+    let html = '<div style="padding:8px 12px;background:var(--bg);border-radius:8px;margin-bottom:12px;font-size:0.85rem">';
+    html += '👤 Colaborador: <strong>' + (c.empleado || 'Sin asignar') + '</strong>';
+    if (c.notas) html += '<br>📝 ' + c.notas;
+    html += '</div>';
+
+    const sillasKeys = Object.keys(sillasMap).sort();
+    if (sillasKeys.length === 0) {
+        html += '<div class="text-center text-muted" style="padding:15px">Sin items registrados</div>';
+    }
+    sillasKeys.forEach(silla => {
+        html += '<div class="silla-pedido"><div class="silla-pedido-header"><span>💺 Silla ' + silla + '</span></div>';
+        sillasMap[silla].forEach(item => {
+            html += '<div class="silla-pedido-item"><div><strong>' + (item.producto || '?') + '</strong> x' + item.cantidad;
+            if (item.notas) html += '<br><small class="text-muted">📝 ' + item.notas + '</small>';
+            html += '</div><div style="text-align:right">$' + item.subtotal;
+            html += '<br><small class="text-muted">$' + item.precio_unitario + ' c/u</small></div></div>';
+        });
+        html += '</div>';
+    });
+
+    html += '<div class="flex-between mt-10" style="padding-top:10px;border-top:2px solid var(--border)">';
+    html += '<span class="font-bold">Total:</span><span class="font-bold" style="font-size:1.2rem;color:var(--primary)">$' + c.total + '</span></div>';
+
+    document.getElementById('detalleCierreBody').innerHTML = html;
+    openModal('modalDetalleCierre');
+}
+
+
+// ==================== ACTIVIDAD: BITACORA DE MESAS Y COCINA ====================
+let ACTIVIDAD_DIA = 'hoy';
+let ACTIVIDAD_SEQ = 0;
+let ACTIVIDAD_TIMER = null;
+let ACTIVIDAD_VISTOS = {};
+let ACTIVIDAD_PRIMERA_CARGA = true;
+
+const ACTIVIDAD_ICONOS = {
+    item_agregado: '🍽️',
+    item_eliminado: '🗑️',
+    cocina_listo: '✅',
+    cocina_pendiente: '🍳',
+    entregado: '🎁',
+    cerrado: '💵',
+    colaborador: '👤',
+    mesa_ocupada: '🪑',
+    mesa_libre: '🔓'
+};
+
+function cambiarDiaActividad(dia) {
+    ACTIVIDAD_DIA = dia;
+    const hoy = document.getElementById('subTabActividadHoy');
+    const ayer = document.getElementById('subTabActividadAyer');
+    if (hoy) hoy.classList.toggle('active', dia === 'hoy');
+    if (ayer) ayer.classList.toggle('active', dia === 'ayer');
+    cargarActividad();
+}
+
+async function cargarActividad() {
+    const cont = document.getElementById('actividadContenido');
+    if (!cont) return;
+    const seq = ++ACTIVIDAD_SEQ;
+    try {
+        const res = await fetch('/api/negocio-ahora/eventos?dia=' + ACTIVIDAD_DIA);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        if (seq !== ACTIVIDAD_SEQ) return; // respuesta vieja: se descarta
+        renderizarActividad(data);
+        ACTIVIDAD_PRIMERA_CARGA = false;
+        const upd = document.getElementById('actividadUpdate');
+        if (upd) upd.textContent = 'Actualizado: ' + new Date().toLocaleTimeString('es-AR');
+    } catch (e) {
+        if (seq === ACTIVIDAD_SEQ) {
+            cont.innerHTML = '<div class="text-center text-muted" style="padding:40px">Error cargando la actividad</div>';
+        }
+    }
+}
+
+function renderizarActividad(data) {
+    const cont = document.getElementById('actividadContenido');
+    if (!cont) return;
+    if (!data.mesas || data.mesas.length === 0) {
+        ACTIVIDAD_VISTOS = {};
+        cont.innerHTML = '<div class="text-center text-muted" style="padding:50px 20px">' +
+            '<div style="font-size:2.5rem;margin-bottom:8px">📡</div>' +
+            (ACTIVIDAD_DIA === 'ayer'
+                ? 'No hay eventos registrados ayer.'
+                : 'Todavía no hay actividad hoy. Todo lo que pase en mesas y cocina va a aparecer acá en tiempo real.') +
+            '</div>';
+        return;
+    }
+    let html = '';
+    data.mesas.forEach(grupo => {
+        html += '<div class="actividad-mesa">';
+        html += '<div class="actividad-mesa-header"><span>🪑 ' + escapeHtml(grupo.mesa) + '</span>' +
+                '<span class="actividad-mesa-count">' + grupo.cantidad + ' evento' + (grupo.cantidad === 1 ? '' : 's') + '</span></div>';
+        grupo.eventos.forEach(ev => {
+            const visto = !!ACTIVIDAD_VISTOS[ev.id];
+            const nuevo = ACTIVIDAD_DIA === 'hoy' && !ACTIVIDAD_PRIMERA_CARGA && !visto;
+            if (ACTIVIDAD_DIA === 'hoy') ACTIVIDAD_VISTOS[ev.id] = true;
+            const icono = ACTIVIDAD_ICONOS[ev.tipo] || '📌';
+            html += '<div class="actividad-evento' + (nuevo ? ' evento-nuevo' : '') + '">';
+            html += '<span class="actividad-hora">' + escapeHtml(ev.hora) + '</span>';
+            html += '<span class="actividad-icono">' + icono + '</span>';
+            html += '<span class="actividad-texto">';
+            if (ev.silla) html += '<span class="actividad-silla">Silla ' + escapeHtml(ev.silla) + '</span> ';
+            html += escapeHtml(ev.texto);
+            if (ev.colaborador) html += '<span class="actividad-colab">👤 ' + escapeHtml(ev.colaborador) + '</span>';
+            html += '</span></div>';
+        });
+        html += '</div>';
+    });
+    html += '<div class="text-center font-sm text-muted" style="padding:10px">' + data.total +
+        ' evento' + (data.total === 1 ? '' : 's') + ' · ' + (ACTIVIDAD_DIA === 'ayer' ? 'ayer' : 'hoy') +
+        ' ' + data.fecha + '</div>';
+    cont.innerHTML = html;
+}
+
+function descargarActividadPdf() {
+    window.location.href = '/negocio-ahora/eventos/pdf?dia=' + ACTIVIDAD_DIA;
+}
+
+// Refresca la bitácora cada 10 s, solo si la solapa está visible y es "hoy".
+function iniciarPollingActividad() {
+    if (ACTIVIDAD_TIMER) return;
+    ACTIVIDAD_TIMER = setInterval(function () {
+        const cont = document.getElementById('tabContentActividad');
+        if (cont && cont.classList.contains('active') && ACTIVIDAD_DIA === 'hoy') cargarActividad();
+    }, 10000);
+}
+
+async function refreshAll() {
+    try {
+        const res = await fetch('/api/mesas/status');
+        const data = await res.json();
+        data.forEach(m => {
+            const el = document.getElementById('mesa-' + m.id);
+            if (!el) return;
+            const shape = el.querySelector('.mesa-shape');
+            shape.classList.remove('ocupada', 'mesa-lista', 'mesa-entregada');
+            if (m.ocupada) {
+                shape.classList.add('ocupada');
+                if (m.entregado) {
+                    shape.classList.add('mesa-entregada');
+                } else if (m.todos_listos && m.items_count > 0) {
+                    shape.classList.add('mesa-lista');
+                }
+            }
+            el.dataset.empleadoId = m.empleado_nombre || '';
+            const extra = document.getElementById('mesa-extra-' + m.id);
+            if (extra) {
+                let html = '';
+                if (m.empleado_nombre) html += '<span style="color:var(--success);font-weight:600">👤 ' + m.empleado_nombre + '</span>';
+                if (m.items_count > 0) {
+                    html += (html ? '<br>' : '');
+                    if (m.entregado) {
+                        html += '<span style="color:#1565C0;font-weight:600">✅ Entregado · ' + m.items_count + ' items · $' + m.total + '</span>';
+                    } else if (m.todos_listos) {
+                        html += '<span style="color:#2E7D32;font-weight:600">✅ Pedido listo · ' + m.items_count + ' items · $' + m.total + '</span>';
+                    } else {
+                        html += '<span style="color:var(--primary);font-weight:600">🍳 ' + m.cocina_listos + '/' + m.items_count + ' items · $' + m.total + '</span>';
+                    }
+                }
+                if (!m.empleado_nombre && m.items_count === 0 && m.ocupada) html = '<span style="color:var(--warning)">⚠️ Sin asignar</span>';
+                extra.innerHTML = html;
+            }
+        });
+        document.getElementById('lastUpdate').textContent = 'Actualizado: ' + new Date().toLocaleTimeString('es-AR');
+    } catch(e) {}
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    loadMenu();
+    document.querySelectorAll('.mesa-element').forEach(el => {
+        el.addEventListener('click', function(e) {
+            if (e.target.closest('.silla')) return;
+            const id = parseInt(this.dataset.mesaId);
+            const num = parseInt(this.dataset.mesaNum);
+            const nombre = this.dataset.mesaNombre;
+            let sillas = [];
+            try { sillas = JSON.parse(this.dataset.sillas || '[]'); } catch(ex) {}
+            openPedidoMesa(id, num, nombre, sillas);
+        });
+    });
+    refreshAll();
+    setInterval(refreshAll, 15000);
+    if (document.getElementById('tabContentActividad')) iniciarPollingActividad();
+});
+</script>
+{% endblock %}

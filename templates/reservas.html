@@ -1,0 +1,1424 @@
+{% extends "base.html" %}
+{% block title %}Reservas y Clientes - Time for Events{% endblock %}
+{% block page_title %}Reservas y Clientes{% endblock %}
+
+{% block head %}
+<style>
+    .rc-wrap { display: flex; flex-direction: column; gap: 16px; }
+    .rc-tabs {
+        display: flex; gap: 6px; flex-wrap: wrap;
+        background: var(--bg-card); border: 1px solid var(--border);
+        border-radius: 14px; padding: 6px; box-shadow: var(--shadow);
+    }
+    .rc-tab {
+        border: none; background: transparent; color: var(--text-light);
+        padding: 10px 18px; border-radius: 10px; cursor: pointer;
+        font-size: 0.88rem; font-weight: 600; transition: var(--transition);
+        font-family: inherit;
+    }
+    .rc-tab:hover { background: rgba(139,69,19,0.06); color: var(--primary); }
+    .rc-tab.active { background: var(--primary); color: #fff; box-shadow: 0 3px 10px rgba(139,69,19,0.22); }
+    .rc-panel { display: none; }
+    .rc-panel.active { display: block; }
+
+    .rc-card {
+        background: var(--bg-card); border: 1px solid var(--border);
+        border-radius: 16px; box-shadow: var(--shadow); overflow: hidden;
+    }
+    .rc-toolbar {
+        display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+        padding: 16px 18px; border-bottom: 1px solid var(--border);
+        background: linear-gradient(180deg, rgba(139,69,19,0.035), transparent);
+    }
+    .rc-search { position: relative; flex: 1 1 300px; min-width: 220px; }
+    .rc-search input {
+        width: 100%; padding: 10px 14px; border: 1px solid var(--border);
+        border-radius: 10px; background: var(--bg-card); color: var(--text);
+        font-size: 0.86rem; font-family: inherit;
+    }
+    .rc-search input:focus {
+        outline: none; border-color: var(--primary);
+        box-shadow: 0 0 0 3px rgba(139,69,19,0.12);
+    }
+    .rc-results {
+        position: absolute; z-index: 60; top: calc(100% + 6px); left: 0; right: 0;
+        background: var(--bg-card); border: 1px solid var(--border);
+        border-radius: 12px; box-shadow: var(--shadow-lg);
+        max-height: 300px; overflow-y: auto; display: none;
+    }
+    .rc-results.open { display: block; }
+    .rc-result {
+        display: flex; align-items: center; gap: 10px; width: 100%;
+        padding: 10px 12px; border: none; border-bottom: 1px solid rgba(215,204,200,0.5);
+        background: transparent; cursor: pointer; text-align: left;
+        font-family: inherit; color: var(--text);
+    }
+    .rc-result:last-child { border-bottom: none; }
+    .rc-result:hover { background: rgba(139,69,19,0.06); }
+    .rc-result-fecha {
+        flex: 0 0 auto; font-size: 0.68rem; font-weight: 700; color: var(--primary);
+        background: rgba(139,69,19,0.08); border-radius: 6px; padding: 4px 7px;
+    }
+    .rc-result-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+    .rc-result-nombre { font-size: 0.82rem; font-weight: 600; overflow-wrap: anywhere; }
+    .rc-result-meta { font-size: 0.7rem; color: var(--text-muted); }
+    .rc-results-empty { padding: 14px; color: var(--text-muted); font-size: 0.8rem; text-align: center; }
+
+    .rc-month { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .rc-month-label {
+        min-width: 140px; text-align: center; font-size: 0.95rem;
+        font-weight: 600; color: var(--primary-dark); text-transform: capitalize;
+    }
+    .rc-nav-btn {
+        border: 1px solid var(--border); background: var(--bg-card);
+        color: var(--primary); border-radius: 8px; width: 34px; height: 34px;
+        cursor: pointer; font-size: 0.9rem; line-height: 1; font-family: inherit;
+    }
+    .rc-nav-btn:hover { background: rgba(139,69,19,0.06); border-color: var(--primary); }
+    .rc-hoy-btn {
+        border: 1px solid var(--border); background: var(--bg-card); color: var(--text-light);
+        border-radius: 8px; padding: 7px 12px; cursor: pointer; font-size: 0.78rem;
+        font-weight: 600; font-family: inherit;
+    }
+    .rc-hoy-btn:hover { border-color: var(--primary); color: var(--primary); }
+
+    .rc-cal-head {
+        display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px;
+        padding: 14px 18px 6px;
+    }
+    .rc-cal-head div {
+        text-align: center; font-size: 0.68rem; text-transform: uppercase;
+        letter-spacing: 0.8px; color: var(--text-muted); font-weight: 600;
+    }
+    .rc-cal {
+        display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px;
+        padding: 0 18px 18px;
+    }
+    .rc-day {
+        position: relative; min-height: 92px; text-align: left;
+        background: var(--bg-card); border: 1px solid var(--border);
+        border-radius: 10px; padding: 8px; cursor: pointer;
+        display: flex; flex-direction: column; gap: 4px;
+        transition: var(--transition); font-family: inherit; color: var(--text);
+        overflow: hidden;
+    }
+    .rc-day:hover {
+        border-color: var(--primary); transform: translateY(-1px);
+        box-shadow: 0 4px 12px rgba(139,69,19,0.13);
+    }
+    .rc-day.otro { background: rgba(139,69,19,0.025); color: var(--text-muted); opacity: 0.62; }
+    .rc-day.hoy { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(218,165,32,0.2); }
+    .rc-day-num { font-size: 0.82rem; font-weight: 600; line-height: 1; }
+    .rc-day.hoy .rc-day-num { color: var(--primary); }
+    .rc-day-badge {
+        align-self: flex-start; font-size: 0.61rem; font-weight: 700;
+        color: var(--primary); background: rgba(139,69,19,0.09);
+        border-radius: 999px; padding: 2px 6px;
+    }
+    .rc-day-personas { font-size: 0.61rem; color: var(--text-muted); }
+    .rc-day-dots { margin-top: auto; display: flex; align-items: center; gap: 3px; flex-wrap: wrap; }
+    .rc-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--primary); }
+    .rc-dot.ok { background: var(--success); }
+    .rc-dot.no { background: var(--danger); }
+    .rc-day-mas { font-size: 0.58rem; color: var(--text-muted); }
+    .rc-grid-msg {
+        grid-column: 1 / -1; text-align: center; padding: 36px 16px;
+        color: var(--text-muted); font-size: 0.84rem;
+    }
+
+    .rc-dia-lista {
+        display: flex; flex-direction: column; gap: 10px;
+        max-height: 54vh; overflow-y: auto; padding-right: 4px;
+    }
+    .rc-dia-item {
+        display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap;
+        border: 1px solid var(--border); border-radius: 12px;
+        padding: 12px; background: var(--bg-card);
+    }
+    .rc-dia-item.cancelada { opacity: 0.68; background: rgba(198,40,40,0.03); }
+    .rc-hora-chip {
+        flex: 0 0 auto; min-width: 52px; text-align: center;
+        background: rgba(139,69,19,0.08); border: 1px solid rgba(139,69,19,0.12);
+        border-radius: 9px; padding: 6px 8px; font-size: 0.82rem;
+        font-weight: 700; color: var(--primary-dark);
+    }
+    .rc-dia-info { flex: 1 1 180px; min-width: 0; }
+    .rc-dia-nombre { font-size: 0.9rem; font-weight: 600; overflow-wrap: anywhere; }
+    .rc-dia-meta { font-size: 0.74rem; color: var(--text-muted); margin-top: 2px; overflow-wrap: anywhere; }
+    .rc-dia-notas { font-size: 0.74rem; color: var(--text-light); margin-top: 4px; font-style: italic; }
+    .rc-dia-acciones { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; align-items: center; }
+    .rc-mini {
+        border: 1px solid var(--border); background: var(--bg-card); color: var(--text-light);
+        border-radius: 7px; padding: 5px 9px; font-size: 0.69rem; font-weight: 600;
+        cursor: pointer; font-family: inherit; white-space: nowrap;
+    }
+    .rc-mini:hover { border-color: var(--primary); color: var(--primary); }
+    .rc-mini.ok { color: var(--success); border-color: rgba(46,125,50,0.35); }
+    .rc-mini.ok:hover { background: #E8F5E9; }
+    .rc-mini.no { color: var(--danger); border-color: rgba(198,40,40,0.35); }
+    .rc-mini.no:hover { background: #FFEBEE; }
+    .rc-estado {
+        font-size: 0.59rem; font-weight: 700; letter-spacing: 0.4px;
+        text-transform: uppercase; border-radius: 999px; padding: 3px 8px;
+    }
+    .rc-estado.pendiente { background: #FFF3E0; color: #E65100; }
+    .rc-estado.confirmada { background: #E8F5E9; color: #2E7D32; }
+    .rc-estado.cancelado { background: #FFEBEE; color: #C62828; }
+
+    .rc-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .rc-form-grid .full { grid-column: 1 / -1; }
+    .rc-form-grid label { display: block; font-size: 0.78rem; font-weight: 600; margin-bottom: 5px; color: var(--text-light); }
+    .rc-form-grid .form-control {
+        width: 100%; padding: 9px 11px; border: 1px solid var(--border);
+        border-radius: 8px; background: var(--bg-card); color: var(--text);
+        font-size: 0.84rem; font-family: inherit;
+    }
+    .rc-form-grid .form-control:focus {
+        outline: none; border-color: var(--primary);
+        box-shadow: 0 0 0 3px rgba(139,69,19,0.12);
+    }
+    .rc-feedback { color: var(--danger); font-size: 0.8rem; min-height: 1rem; margin-top: 10px; }
+
+    .rc-habitues { padding: 16px 18px; border-bottom: 1px solid var(--border); }
+    .rc-section-title {
+        display: flex; align-items: baseline; justify-content: space-between;
+        gap: 10px; margin-bottom: 10px; flex-wrap: wrap;
+    }
+    .rc-section-title h4 { margin: 0; font-size: 0.92rem; color: var(--primary-dark); }
+    .rc-section-title span { font-size: 0.72rem; color: var(--text-muted); }
+    .rc-habitues-grid {
+        display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px;
+    }
+    .rc-hab {
+        display: flex; align-items: center; gap: 10px; text-align: left;
+        border: 1px solid var(--border); border-radius: 11px; padding: 9px 10px;
+        background: linear-gradient(180deg, var(--bg-card), rgba(218,165,32,0.07)); cursor: pointer;
+        font-family: inherit; color: var(--text); transition: var(--transition);
+        min-width: 0;
+    }
+    .rc-hab:hover { border-color: var(--primary); transform: translateY(-1px); box-shadow: 0 3px 10px rgba(139,69,19,0.1); }
+    .rc-rank {
+        flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%;
+        display: grid; place-items: center; font-size: 0.8rem; font-weight: 700;
+        background: rgba(139,69,19,0.09); color: var(--primary);
+    }
+    .rc-rank.top1 { background: #FFF8E1; color: #B8860B; }
+    .rc-rank.top2 { background: #F5F5F5; color: #757575; }
+    .rc-rank.top3 { background: #FBE9E7; color: #A1887F; }
+    .rc-hab-info { min-width: 0; display: flex; flex-direction: column; }
+    .rc-hab-info strong { font-size: 0.8rem; overflow-wrap: anywhere; }
+    .rc-hab-info small { font-size: 0.68rem; color: var(--text-muted); margin-top: 1px; }
+    .rc-habitues-empty { font-size: 0.8rem; color: var(--text-muted); text-align: center; padding: 12px; }
+
+    .rc-acciones-listas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .rc-btn-lista {
+        display: flex; align-items: center; gap: 11px; text-align: left;
+        border: 1px solid var(--border); border-radius: 13px; padding: 13px 14px;
+        background: linear-gradient(180deg, var(--bg-card), rgba(218,165,32,0.07));
+        cursor: pointer; font-family: inherit; color: var(--text); transition: var(--transition);
+        min-width: 0;
+    }
+    .rc-btn-lista:hover {
+        border-color: var(--primary); transform: translateY(-1px);
+        box-shadow: 0 4px 14px rgba(139,69,19,0.12);
+    }
+    .rc-btn-lista-icon { font-size: 1.3rem; flex: 0 0 auto; }
+    .rc-btn-lista-txt { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+    .rc-btn-lista-txt strong { font-size: 0.86rem; overflow-wrap: anywhere; }
+    .rc-btn-lista-txt small { font-size: 0.7rem; color: var(--text-muted); margin-top: 1px; }
+    .rc-btn-lista.pref {
+        background: linear-gradient(180deg, rgba(218,165,32,0.16), var(--bg-card));
+        border-color: rgba(218,165,32,0.45);
+    }
+    .rc-btn-count {
+        flex: 0 0 auto; font-size: 0.74rem; font-weight: 700; color: var(--primary);
+        background: var(--bg-card); border: 1px solid var(--border);
+        border-radius: 999px; padding: 2px 10px; min-width: 26px; text-align: center;
+    }
+    .rc-btn-lista.pref .rc-btn-count { color: #8A6D1D; border-color: rgba(218,165,32,0.5); }
+    .rc-lista-modal {
+        display: flex; flex-direction: column; gap: 8px;
+        max-height: 60vh; overflow-y: auto; padding-right: 4px;
+    }
+    .rc-lista-modal .rc-hab { width: 100%; }
+
+    /* Detalle del cliente (modal) */
+    .rc-det-head { display: flex; gap: 12px; align-items: center; margin-bottom: 14px; }
+    .rc-avatar-lg { width: 52px; height: 52px; font-size: 1.15rem; }
+    .rc-det-titulo { flex: 1; min-width: 0; }
+    .rc-det-nombre { font-size: 1.02rem; font-weight: 700; overflow-wrap: anywhere; }
+    .rc-det-sub { font-size: 0.76rem; color: var(--text-muted); margin-top: 3px; }
+    .rc-det-grid { display: flex; flex-direction: column; gap: 8px; }
+    .rc-det-row {
+        display: flex; justify-content: space-between; align-items: baseline; gap: 14px;
+        padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px;
+        background: var(--bg-card); font-size: 0.84rem;
+    }
+    .rc-det-label {
+        color: var(--text-muted); font-size: 0.7rem; font-weight: 700;
+        text-transform: uppercase; letter-spacing: 0.3px; white-space: nowrap;
+    }
+    .rc-det-valor { text-align: right; font-weight: 600; overflow-wrap: anywhere; }
+    .rc-det-valor a { color: var(--success); text-decoration: none; }
+    .rc-det-valor a:hover { text-decoration: underline; }
+    .rc-det-edad { color: var(--text-muted); font-weight: 500; font-size: 0.76rem; }
+    .rc-det-acciones { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+    .rc-det-wa { text-decoration: none; }
+
+    .rc-clientes-toolbar {
+        padding: 16px 18px; border-bottom: 1px solid var(--border);
+        display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+        background: linear-gradient(180deg, rgba(139,69,19,0.035), transparent);
+    }
+    .rc-grupos {
+        display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px;
+        padding: 18px; align-items: start;
+    }
+    .rc-grupo {
+        background: var(--bg-card); border: 1px solid var(--border);
+        border-radius: 14px; overflow: hidden; display: flex; flex-direction: column;
+        box-shadow: var(--shadow);
+    }
+    .rc-grupo-head {
+        display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        padding: 13px 14px; border-bottom: 1px solid var(--border);
+        background: rgba(139,69,19,0.04);
+    }
+    .rc-grupo-head h4 { margin: 0; font-size: 0.88rem; color: var(--primary-dark); }
+    .rc-grupo-head.pref { background: linear-gradient(90deg, rgba(218,165,32,0.16), rgba(255,255,255,0)); }
+    .rc-grupo-count {
+        font-size: 0.7rem; color: var(--text-muted); background: var(--bg-card);
+        border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px;
+        min-width: 24px; text-align: center;
+    }
+    .rc-grupo-lista {
+        display: flex; flex-direction: column; gap: 8px;
+        padding: 12px; max-height: 58vh; overflow-y: auto;
+    }
+    .rc-persona {
+        display: flex; gap: 9px; align-items: flex-start;
+        border: 1px solid var(--border); border-radius: 11px;
+        padding: 10px; background: var(--bg-card); transition: var(--transition);
+        cursor: pointer;
+    }
+    .rc-persona:hover {
+        border-color: var(--primary);
+        transform: translateY(-1px);
+        box-shadow: 0 3px 10px rgba(139,69,19,0.10);
+    }
+    .rc-persona:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .rc-persona.pref {
+        border-color: rgba(218,165,32,0.6);
+        background: linear-gradient(180deg, rgba(218,165,32,0.10), var(--bg-card));
+    }
+    .rc-avatar {
+        flex: 0 0 auto; width: 36px; height: 36px; border-radius: 50%;
+        display: grid; place-items: center; font-weight: 700; font-size: 0.85rem;
+        background: rgba(139,69,19,0.1); color: var(--primary-dark);
+    }
+    .rc-persona.pref .rc-avatar { background: rgba(218,165,32,0.18); color: #8A6D1D; }
+    .rc-persona-info { flex: 1; min-width: 0; }
+    .rc-persona-nombre { font-size: 0.84rem; font-weight: 600; overflow-wrap: anywhere; }
+    .rc-persona-meta { font-size: 0.71rem; color: var(--text-muted); margin-top: 2px; overflow-wrap: anywhere; }
+    .rc-persona-extra {
+        display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+        font-size: 0.69rem; color: var(--primary); margin-top: 4px;
+    }
+    .rc-wa { color: var(--success); text-decoration: none; font-weight: 600; }
+    .rc-wa:hover { text-decoration: underline; }
+    .rc-star {
+        flex: 0 0 auto; border: none; background: transparent; cursor: pointer;
+        font-size: 1.05rem; line-height: 1; padding: 1px 2px;
+        color: #CBB9A4; transition: transform .15s, color .15s;
+    }
+    .rc-star.on { color: #DAA520; text-shadow: 0 1px 3px rgba(184,134,11,0.35); }
+    .rc-star:hover { transform: scale(1.16); }
+    .rc-star:disabled { opacity: 0.55; cursor: wait; }
+    .rc-pref-badge {
+        display: inline-block; margin-left: 4px; font-size: 0.58rem; font-weight: 700;
+        letter-spacing: 0.2px; color: #8A6D1D; background: #FFF8E1;
+        border: 1px solid rgba(218,165,32,0.5); border-radius: 999px;
+        padding: 1px 6px; white-space: nowrap; vertical-align: middle;
+    }
+    .rc-hab-badge {
+        font-size: 0.58rem; font-weight: 700; color: #1565C0;
+        background: #E3F2FD; border-radius: 999px; padding: 1px 6px;
+    }
+    .rc-vacio {
+        text-align: center; color: var(--text-muted); font-size: 0.78rem;
+        padding: 18px 10px; border: 1px dashed var(--border); border-radius: 10px;
+        line-height: 1.5;
+    }
+
+    .rc-toast {
+        position: fixed; left: 50%; bottom: 26px; z-index: 3000;
+        transform: translateX(-50%) translateY(18px);
+        background: var(--bg-sidebar); color: #fff; padding: 10px 18px;
+        border-radius: 999px; font-size: 0.8rem; box-shadow: var(--shadow-lg);
+        opacity: 0; pointer-events: none; transition: opacity .22s, transform .22s;
+        max-width: 86vw; text-align: center;
+    }
+    .rc-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .rc-toast.error { background: var(--danger); }
+
+    @media (max-width: 1100px) {
+        .rc-grupos { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 760px) {
+        .rc-toolbar, .rc-clientes-toolbar { padding: 13px; }
+        .rc-cal-head { padding: 12px 12px 6px; gap: 5px; }
+        .rc-cal { padding: 0 12px 14px; gap: 5px; }
+        .rc-day { min-height: 66px; padding: 6px; border-radius: 8px; }
+        .rc-day-personas { display: none; }
+        .rc-day-badge { font-size: 0.56rem; padding: 1px 5px; }
+        .rc-day-num { font-size: 0.74rem; }
+        .rc-grupos { grid-template-columns: 1fr; padding: 13px; }
+        .rc-grupo-lista { max-height: none; }
+        .rc-dia-acciones { margin-left: 0; width: 100%; }
+        .rc-form-grid { grid-template-columns: 1fr; }
+        .rc-habitues { padding: 13px; }
+        .rc-acciones-listas { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 430px) {
+        .rc-habitues-grid { grid-template-columns: 1fr; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="rc-wrap">
+    <div class="rc-tabs" role="tablist">
+        <button type="button" class="rc-tab active" data-tab="reservas" onclick="rcCambiarTab('reservas')">📅 Reservas</button>
+        <button type="button" class="rc-tab" data-tab="clientes" onclick="rcCambiarTab('clientes')">👥 Registrados</button>
+    </div>
+
+    <!-- ==================== RESERVAS ==================== -->
+    <div class="rc-panel active" id="rcPanelReservas">
+        <div class="rc-card">
+            <div class="rc-toolbar">
+                <div class="rc-search">
+                    <input type="text" id="rcBuscarReserva" autocomplete="off"
+                           placeholder="Buscar por nombre, DNI, teléfono, fecha, nota…"
+                           oninput="rcFiltrarReservas()" onkeydown="rcBuscarReservaEnter(event)">
+                    <div class="rc-results" id="rcResultadosReserva"></div>
+                </div>
+                <div class="rc-month">
+                    <button type="button" class="rc-nav-btn" onclick="rcMoverMes(-1)" title="Mes anterior">‹</button>
+                    <span class="rc-month-label" id="rcMesLabel">—</span>
+                    <button type="button" class="rc-nav-btn" onclick="rcMoverMes(1)" title="Mes siguiente">›</button>
+                    <button type="button" class="rc-hoy-btn" onclick="rcIrHoy()">Hoy</button>
+                    <button type="button" class="rc-hoy-btn" onclick="rcRefrescarReservas(true)" title="Traer los datos más recientes de Google Sheets">↻ Actualizar</button>
+                </div>
+            </div>
+            <div class="rc-cal-head">
+                <div>Lun</div><div>Mar</div><div>Mié</div><div>Jue</div><div>Vie</div><div>Sáb</div><div>Dom</div>
+            </div>
+            <div class="rc-cal" id="rcCal">
+                <div class="rc-grid-msg">Cargando reservas…</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== REGISTRADOS ==================== -->
+    <div class="rc-panel" id="rcPanelClientes">
+        <div class="rc-card">
+            <div class="rc-clientes-toolbar">
+                <div class="rc-search">
+                    <input type="text" id="rcBuscarCliente" autocomplete="off"
+                           placeholder="Buscar en todos los listados: nombre, DNI, teléfono…"
+                           oninput="rcRenderClientes()">
+                </div>
+            </div>
+
+            <div class="rc-habitues">
+                <div class="rc-acciones-listas">
+                    <button type="button" class="rc-btn-lista" onclick="openModal('rcModalHabitues')">
+                        <span class="rc-btn-lista-icon">🏅</span>
+                        <span class="rc-btn-lista-txt">
+                            <strong>Habitúes · ranking de asistencia</strong>
+                            <small>Tocá para ver el ranking completo</small>
+                        </span>
+                        <span class="rc-btn-count" id="rcBtnHabituesCount">0</span>
+                    </button>
+                    <button type="button" class="rc-btn-lista pref" onclick="openModal('rcModalPref')">
+                        <span class="rc-btn-lista-icon">★</span>
+                        <span class="rc-btn-lista-txt">
+                            <strong>Clientes preferenciales</strong>
+                            <small>Tocá para ver la lista completa</small>
+                        </span>
+                        <span class="rc-btn-count" id="rcBtnPrefCount">0</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="rc-grupos">
+                <div class="rc-grupo">
+                    <div class="rc-grupo-head">
+                        <h4>☀️ Disponibles a la mañana</h4>
+                        <span class="rc-grupo-count" id="rcCountDispManana">0</span>
+                    </div>
+                    <div class="rc-grupo-lista" id="rcListaDispManana"></div>
+                </div>
+                <div class="rc-grupo">
+                    <div class="rc-grupo-head">
+                        <h4>🌙 Disponibles a la tarde</h4>
+                        <span class="rc-grupo-count" id="rcCountDispTarde">0</span>
+                    </div>
+                    <div class="rc-grupo-lista" id="rcListaDispTarde"></div>
+                </div>
+                <div class="rc-grupo">
+                    <div class="rc-grupo-head">
+                        <h4>🟢 Siempre disponibles</h4>
+                        <span class="rc-grupo-count" id="rcCountSiempre">0</span>
+                    </div>
+                    <div class="rc-grupo-lista" id="rcListaSiempre"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal del día -->
+<div class="modal-overlay" id="rcModalDia">
+    <div class="modal" style="max-width:740px">
+        <div class="modal-header">
+            <h3 id="rcDiaTitulo">Reservas del día</h3>
+            <button class="modal-close" type="button" onclick="closeModal('rcModalDia')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="rc-dia-lista" id="rcDiaLista"></div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-outline" onclick="closeModal('rcModalDia')">Cerrar</button>
+            <button type="button" class="btn btn-primary" onclick="rcNuevaReserva()">+ Nueva reserva</button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal de alta / edición -->
+<div class="modal-overlay" id="rcModalForm">
+    <div class="modal" style="max-width:660px">
+        <div class="modal-header">
+            <h3 id="rcFormTitulo">Nueva reserva</h3>
+            <button class="modal-close" type="button" onclick="closeModal('rcModalForm')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <form id="rcForm" onsubmit="rcGuardarReserva(event)">
+                <div class="rc-form-grid">
+                    <div>
+                        <label for="rcNombre">Nombre</label>
+                        <input type="text" class="form-control" id="rcNombre" maxlength="60" required>
+                    </div>
+                    <div>
+                        <label for="rcApellido">Apellido</label>
+                        <input type="text" class="form-control" id="rcApellido" maxlength="60" required>
+                    </div>
+                    <div>
+                        <label for="rcDni">DNI</label>
+                        <input type="text" class="form-control" id="rcDni" inputmode="numeric" maxlength="9" required>
+                    </div>
+                    <div>
+                        <label for="rcTelefono">WhatsApp</label>
+                        <input type="text" class="form-control" id="rcTelefono" maxlength="30" required>
+                    </div>
+                    <div>
+                        <label for="rcFecha">Fecha</label>
+                        <input type="date" class="form-control" id="rcFecha" required>
+                    </div>
+                    <div>
+                        <label for="rcHora">Hora</label>
+                        <select class="form-control" id="rcHora" required></select>
+                    </div>
+                    <div>
+                        <label for="rcPersonas">Cantidad de personas</label>
+                        <input type="number" class="form-control" id="rcPersonas" min="1" max="30" required>
+                    </div>
+                    <div>
+                        <label for="rcEstado">Estado</label>
+                        <select class="form-control" id="rcEstado">
+                            <option value="Pendiente">Pendiente</option>
+                            <option value="Confirmada">Confirmada</option>
+                            <option value="Cancelado">Cancelado</option>
+                        </select>
+                    </div>
+                    <div class="full">
+                        <label for="rcNotas">Notas</label>
+                        <textarea class="form-control" id="rcNotas" rows="2" maxlength="300"></textarea>
+                    </div>
+                </div>
+                <div class="rc-feedback" id="rcFormFeedback"></div>
+            </form>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-outline" onclick="closeModal('rcModalForm')">Cancelar</button>
+            <button type="submit" form="rcForm" class="btn btn-primary" id="rcFormBtn">Guardar reserva</button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: ranking de habitúes -->
+<div class="modal-overlay" id="rcModalHabitues">
+    <div class="modal" style="max-width:640px">
+        <div class="modal-header">
+            <h3>🏅 Habitúes · ranking de asistencia</h3>
+            <button class="modal-close" type="button" onclick="closeModal('rcModalHabitues')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="rc-lista-modal" id="rcHabituesLista">
+                <div class="rc-habitues-empty">Cargando ranking…</div>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-outline" onclick="closeModal('rcModalHabitues')">Cerrar</button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: clientes preferenciales -->
+<div class="modal-overlay" id="rcModalPref">
+    <div class="modal" style="max-width:640px">
+        <div class="modal-header">
+            <h3>★ Clientes preferenciales</h3>
+            <button class="modal-close" type="button" onclick="closeModal('rcModalPref')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="rc-lista-modal" id="rcPrefLista">
+                <div class="rc-vacio">Marcá con ★ a los clientes que quieras destacar.</div>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-outline" onclick="closeModal('rcModalPref')">Cerrar</button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: detalle de un cliente -->
+<div class="modal-overlay" id="rcModalCliente">
+    <div class="modal" style="max-width:540px">
+        <div class="modal-header">
+            <h3>Detalle del cliente</h3>
+            <button class="modal-close" type="button" onclick="closeModal('rcModalCliente')">&times;</button>
+        </div>
+        <div class="modal-body" id="rcDetalleCliente"></div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-outline" onclick="closeModal('rcModalCliente')">Cerrar</button>
+        </div>
+    </div>
+</div>
+
+<div class="rc-toast" id="rcToast"></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const RC_API_RESERVAS = '{{ url_for("api_admin_reservas") }}';
+    const RC_API_CLIENTES = '{{ url_for("api_admin_suscriptores") }}';
+    const RC_MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+        'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+    const RC_DIAS_LARGOS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves',
+        'Viernes', 'Sábado'];
+
+    let rcReservas = [];
+    let rcSuscriptores = [];
+    let rcHabitues = [];
+    let rcMes = new Date();
+    rcMes = new Date(rcMes.getFullYear(), rcMes.getMonth(), 1);
+    let rcDia = '';
+    let rcEditId = null;
+    let rcEditEsperado = null;
+    let rcPrefBusy = false;
+    let rcToastTimer = null;
+
+    function rcNorm(texto) {
+        return String(texto == null ? '' : texto)
+            .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase().trim();
+    }
+
+    function rcEscape(texto) {
+        return String(texto == null ? '' : texto).replace(/[&<>"']/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+    }
+
+    // Disponibilidad derivada del horario de trabajo (siempre al revés):
+    // trabaja de mañana -> libre a la tarde; trabaja de tarde -> libre a la
+    // mañana; eligió "Ninguno" (o no tiene datos) -> como se lista, a la mañana.
+    function rcDisponibilidadTexto(horario) {
+        const h = rcNorm(horario);
+        if (h.indexOf('ninguno') >= 0) return 'Todo el día';
+        if (h.indexOf('manana') >= 0) return 'A la tarde';
+        if (h.indexOf('tarde') >= 0) return 'A la mañana';
+        return 'A la mañana';
+    }
+
+    function rcEdadTexto(fecha) {
+        const m = String(fecha || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+        if (!m) return '';
+        const hoy = new Date();
+        let edad = hoy.getFullYear() - parseInt(m[3], 10);
+        const cumpleEsteAnio = (hoy.getMonth() + 1 > parseInt(m[2], 10)) ||
+            (hoy.getMonth() + 1 === parseInt(m[2], 10) && hoy.getDate() >= parseInt(m[1], 10));
+        if (!cumpleEsteAnio) edad--;
+        return (edad >= 0 && edad < 130) ? edad + ' años' : '';
+    }
+
+    function rcPad(n) { return String(n).padStart(2, '0'); }
+
+    function rcFmtISO(d) {
+        return d.getFullYear() + '-' + rcPad(d.getMonth() + 1) + '-' + rcPad(d.getDate());
+    }
+
+    function rcParseISO(iso) {
+        const partes = String(iso || '').split('-');
+        if (partes.length !== 3) return null;
+        const d = new Date(parseInt(partes[0], 10), parseInt(partes[1], 10) - 1,
+            parseInt(partes[2], 10));
+        return isNaN(d.getTime()) ? null : d;
+    }
+
+    function rcFechaCorta(iso) {
+        const d = rcParseISO(iso);
+        return d ? rcPad(d.getDate()) + '/' + rcPad(d.getMonth() + 1) : '';
+    }
+
+    function rcFechaLarga(iso) {
+        const d = rcParseISO(iso);
+        if (!d) return 'Reservas del día';
+        return RC_DIAS_LARGOS[d.getDay()] + ' ' + d.getDate() + ' de ' +
+            RC_MESES[d.getMonth()].toLowerCase() + ' de ' + d.getFullYear();
+    }
+
+    function rcMostrarToast(mensaje, error) {
+        const toast = document.getElementById('rcToast');
+        if (!toast) return;
+        toast.textContent = mensaje;
+        toast.classList.toggle('error', !!error);
+        toast.classList.add('show');
+        if (rcToastTimer) clearTimeout(rcToastTimer);
+        rcToastTimer = setTimeout(function () { toast.classList.remove('show'); }, 3200);
+    }
+
+    async function rcApi(url, options) {
+        const config = Object.assign({ headers: { 'Content-Type': 'application/json' } }, options || {});
+        // Corta la espera para no dejar conexiones colgadas si el servidor o
+        // Google Sheets tardan demasiado.
+        const controller = new AbortController();
+        const timer = setTimeout(function () { controller.abort(); }, 25000);
+        config.signal = controller.signal;
+        let res;
+        try {
+            res = await fetch(url, config);
+        } catch (err) {
+            if (err && err.name === 'AbortError') {
+                throw new Error('La conexión tardó demasiado. Revisá internet e intentá de nuevo.');
+            }
+            throw new Error('No se pudo conectar con el servidor. Revisá la conexión e intentá de nuevo.');
+        } finally {
+            clearTimeout(timer);
+        }
+        const data = await res.json().catch(function () { return {}; });
+        if (res.status === 401) throw new Error('Tu sesión venció. Volvé a ingresar.');
+        if (!res.ok || data.success === false) {
+            throw new Error(data.error || 'Ocurrió un error. Intentá nuevamente.');
+        }
+        return data;
+    }
+
+    function rcCambiarTab(nombre) {
+        document.querySelectorAll('.rc-tab').forEach(function (btn) {
+            btn.classList.toggle('active', btn.dataset.tab === nombre);
+        });
+        const panelReservas = document.getElementById('rcPanelReservas');
+        const panelClientes = document.getElementById('rcPanelClientes');
+        if (panelReservas) panelReservas.classList.toggle('active', nombre === 'reservas');
+        if (panelClientes) panelClientes.classList.toggle('active', nombre === 'clientes');
+        try { localStorage.setItem('rcTab', nombre); } catch (e) {}
+    }
+
+    // ==================== RESERVAS: CALENDARIO ====================
+
+    function rcEstadoClase(estado) {
+        const n = rcNorm(estado);
+        if (n === 'cancelado' || n === 'cancelada') return 'cancelado';
+        if (n.indexOf('confirm') >= 0) return 'confirmada';
+        return 'pendiente';
+    }
+
+    function rcRenderCalendario() {
+        const cont = document.getElementById('rcCal');
+        const label = document.getElementById('rcMesLabel');
+        if (!cont) return;
+
+        const year = rcMes.getFullYear();
+        const mes = rcMes.getMonth();
+        if (label) label.textContent = RC_MESES[mes] + ' ' + year;
+
+        const primero = new Date(year, mes, 1);
+        const offset = (primero.getDay() + 6) % 7;
+        const inicio = new Date(year, mes, 1 - offset);
+        const hoyISO = rcFmtISO(new Date());
+        let html = '';
+
+        for (let i = 0; i < 42; i++) {
+            const d = new Date(inicio.getFullYear(), inicio.getMonth(), inicio.getDate() + i);
+            const iso = rcFmtISO(d);
+            const delDia = rcReservas.filter(function (r) { return r.fecha_iso === iso; });
+            const activas = delDia.filter(function (r) { return rcEstadoClase(r.estado) !== 'cancelado'; });
+            const personas = activas.reduce(function (suma, r) {
+                return suma + (parseInt(r.personas, 10) || 0);
+            }, 0);
+
+            const clases = ['rc-day'];
+            if (d.getMonth() !== mes) clases.push('otro');
+            if (iso === hoyISO) clases.push('hoy');
+
+            html += '<button type="button" class="' + clases.join(' ') + '" onclick="rcAbrirDia(\'' + iso + '\')">';
+            html += '<span class="rc-day-num">' + d.getDate() + '</span>';
+            if (activas.length) {
+                html += '<span class="rc-day-badge">' + activas.length +
+                    (activas.length === 1 ? ' reserva' : ' reservas') + '</span>';
+            }
+            if (personas) {
+                html += '<span class="rc-day-personas">' + personas + ' pers.</span>';
+            }
+            if (delDia.length) {
+                html += '<span class="rc-day-dots">';
+                delDia.slice(0, 5).forEach(function (r) {
+                    const est = rcEstadoClase(r.estado);
+                    html += '<span class="rc-dot' +
+                        (est === 'cancelado' ? ' no' : (est === 'confirmada' ? ' ok' : '')) + '"></span>';
+                });
+                if (delDia.length > 5) html += '<span class="rc-day-mas">+' + (delDia.length - 5) + '</span>';
+                html += '</span>';
+            }
+            html += '</button>';
+        }
+        cont.innerHTML = html;
+    }
+
+    function rcMoverMes(delta) {
+        rcMes = new Date(rcMes.getFullYear(), rcMes.getMonth() + delta, 1);
+        rcRenderCalendario();
+    }
+
+    function rcIrHoy() {
+        const hoy = new Date();
+        rcMes = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
+        rcRenderCalendario();
+        rcAbrirDia(rcFmtISO(hoy));
+    }
+
+    function rcIrAFecha(iso) {
+        const d = rcParseISO(iso);
+        if (!d) return;
+        rcMes = new Date(d.getFullYear(), d.getMonth(), 1);
+        rcRenderCalendario();
+        rcAbrirDia(iso);
+    }
+
+    function rcAbrirDia(iso) {
+        rcDia = iso;
+        const titulo = document.getElementById('rcDiaTitulo');
+        if (titulo) titulo.textContent = rcFechaLarga(iso);
+        rcRenderDia();
+        openModal('rcModalDia');
+    }
+
+    function rcRenderDia() {
+        const cont = document.getElementById('rcDiaLista');
+        if (!cont) return;
+
+        const delDia = rcReservas
+            .filter(function (r) { return r.fecha_iso === rcDia; })
+            .sort(function (a, b) { return String(a.hora).localeCompare(String(b.hora)); });
+
+        if (!delDia.length) {
+            cont.innerHTML = '<div class="rc-vacio">No hay reservas para este día.<br>' +
+                'Usá “Nueva reserva” para agregar una.</div>';
+            return;
+        }
+
+        cont.innerHTML = delDia.map(function (r) {
+            const est = rcEstadoClase(r.estado);
+            const cancelada = est === 'cancelado';
+            const dni = rcEscape(r.dni || '');
+            const telefono = String(r.telefono || '').replace(/\D/g, '');
+            const wa = telefono
+                ? ' · <a class="rc-wa" href="https://wa.me/' + telefono +
+                  '" target="_blank" rel="noopener">WhatsApp</a>'
+                : '';
+            const notas = String(r.notas || '').trim();
+
+            let acciones = '';
+            if (!cancelada && est !== 'confirmada') {
+                acciones += '<button type="button" class="rc-mini ok" onclick="rcCambiarEstado(' +
+                    r.id + ', \'Confirmada\')">Confirmar</button>';
+            }
+            if (!cancelada) {
+                acciones += '<button type="button" class="rc-mini no" onclick="rcCambiarEstado(' +
+                    r.id + ', \'Cancelado\')">Cancelar</button>';
+            }
+            acciones += '<button type="button" class="rc-mini" onclick="rcEditarReserva(' +
+                r.id + ')">Editar</button>';
+            acciones += '<button type="button" class="rc-mini no" onclick="rcEliminarReserva(' +
+                r.id + ')">Eliminar</button>';
+
+            return '<div class="rc-dia-item' + (cancelada ? ' cancelada' : '') + '">' +
+                '<div class="rc-hora-chip">' + rcEscape(r.hora || '--:--') + '</div>' +
+                '<div class="rc-dia-info">' +
+                    '<div class="rc-dia-nombre">' + rcEscape((r.nombre || '') + ' ' + (r.apellido || '')) +
+                        ' <span class="rc-estado ' + est + '">' + rcEscape(r.estado || 'Pendiente') + '</span>' +
+                    '</div>' +
+                    '<div class="rc-dia-meta">DNI ' + (dni || '-') + ' · ' +
+                        rcEscape(r.personas || '?') + ' pers.' + wa + '</div>' +
+                    (notas ? '<div class="rc-dia-notas">“' + rcEscape(notas) + '”</div>' : '') +
+                    (r.reservado_por ? '<div class="rc-dia-meta">Reservado por: ' +
+                        rcEscape(r.reservado_por) + '</div>' : '') +
+                '</div>' +
+                '<div class="rc-dia-acciones">' + acciones + '</div>' +
+            '</div>';
+        }).join('');
+    }
+
+    async function rcCargarReservas(aviso, forzar) {
+        try {
+            const url = forzar ? RC_API_RESERVAS + '?refresh=1' : RC_API_RESERVAS;
+            const data = await rcApi(url);
+            rcReservas = Array.isArray(data.reservas) ? data.reservas : [];
+            rcRenderCalendario();
+            if (data.warning) {
+                rcMostrarToast(data.warning, true);
+            } else if (aviso) {
+                rcMostrarToast('Reservas actualizadas');
+            }
+        } catch (err) {
+            const cont = document.getElementById('rcCal');
+            if (cont) {
+                cont.innerHTML = '<div class="rc-grid-msg">' + rcEscape(err.message) + '</div>';
+            }
+            rcMostrarToast(err.message, true);
+        }
+    }
+
+    async function rcRefrescarReservas(forzar) {
+        await rcCargarReservas(false, !!forzar);
+        if (forzar) await rcCargarClientes(true);
+        if (rcDia && document.getElementById('rcModalDia').classList.contains('active')) {
+            rcRenderDia();
+        }
+    }
+
+    function rcFiltrarReservas() {
+        const input = document.getElementById('rcBuscarReserva');
+        const box = document.getElementById('rcResultadosReserva');
+        if (!input || !box) return;
+        const q = rcNorm(input.value);
+
+        if (!q) {
+            box.classList.remove('open');
+            box.innerHTML = '';
+            return;
+        }
+
+        const coincidencias = rcReservas.filter(function (r) {
+            const texto = [r.nombre, r.apellido, r.dni, r.telefono, r.fecha,
+                r.fecha_iso, r.hora, r.notas, r.estado, r.reservado_por].join(' ');
+            return rcNorm(texto).indexOf(q) >= 0;
+        }).sort(function (a, b) {
+            return String(a.fecha_iso + a.hora).localeCompare(String(b.fecha_iso + b.hora));
+        }).slice(0, 10);
+
+        if (!coincidencias.length) {
+            box.innerHTML = '<div class="rc-results-empty">Sin coincidencias.</div>';
+            box.classList.add('open');
+            return;
+        }
+
+        box.innerHTML = coincidencias.map(function (r) {
+            const est = rcEstadoClase(r.estado);
+            return '<button type="button" class="rc-result" onclick="rcIrAReserva(' + r.id + ')">' +
+                '<span class="rc-result-fecha">' + rcEscape(rcFechaCorta(r.fecha_iso) || r.fecha) + '</span>' +
+                '<span class="rc-result-info">' +
+                    '<span class="rc-result-nombre">' + rcEscape((r.nombre || '') + ' ' + (r.apellido || '')) + '</span>' +
+                    '<span class="rc-result-meta">' + rcEscape(r.hora || '') + ' hs · ' +
+                        rcEscape(r.personas || '?') + ' pers. · ' + rcEscape(r.estado || '') + '</span>' +
+                '</span>' +
+                '<span class="rc-estado ' + est + '">' + rcEscape(r.estado || 'Pendiente') + '</span>' +
+            '</button>';
+        }).join('');
+        box.classList.add('open');
+    }
+
+    function rcBuscarReservaEnter(event) {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        const primero = document.querySelector('#rcResultadosReserva .rc-result');
+        if (primero) primero.click();
+    }
+
+    function rcIrAReserva(id) {
+        const reserva = rcReservas.find(function (r) { return r.id === id; });
+        if (!reserva || !reserva.fecha_iso) return;
+        const box = document.getElementById('rcResultadosReserva');
+        if (box) box.classList.remove('open');
+        const input = document.getElementById('rcBuscarReserva');
+        if (input) input.value = '';
+        rcIrAFecha(reserva.fecha_iso);
+    }
+
+    // ==================== RESERVAS: ALTA / EDICIÓN ====================
+
+    function rcInitHoras() {
+        const select = document.getElementById('rcHora');
+        if (!select || select.options.length) return;
+        let html = '';
+        for (let h = 7; h <= 22; h++) {
+            html += '<option value="' + rcPad(h) + ':00">' + rcPad(h) + ':00</option>';
+            html += '<option value="' + rcPad(h) + ':30">' + rcPad(h) + ':30</option>';
+        }
+        select.innerHTML = html;
+    }
+
+    function rcNuevaReserva() {
+        rcAbrirFormulario(null, rcDia);
+    }
+
+    function rcEditarReserva(id) {
+        rcAbrirFormulario(id, rcDia);
+    }
+
+    function rcAbrirFormulario(id, fechaISO) {
+        rcInitHoras();
+        rcEditId = id || null;
+        const reserva = id
+            ? rcReservas.find(function (r) { return r.id === id; })
+            : null;
+        rcEditEsperado = reserva
+            ? { dni: reserva.dni || '', fecha: reserva.fecha || '', hora: reserva.hora || '' }
+            : null;
+
+        const titulo = document.getElementById('rcFormTitulo');
+        if (titulo) titulo.textContent = reserva ? 'Editar reserva' : 'Nueva reserva';
+
+        document.getElementById('rcNombre').value = reserva ? (reserva.nombre || '') : '';
+        document.getElementById('rcApellido').value = reserva ? (reserva.apellido || '') : '';
+        document.getElementById('rcDni').value = reserva ? (reserva.dni || '') : '';
+        document.getElementById('rcTelefono').value = reserva ? (reserva.telefono || '') : '';
+        document.getElementById('rcFecha').value = reserva
+            ? (reserva.fecha_iso || '')
+            : (fechaISO || rcFmtISO(new Date()));
+        document.getElementById('rcHora').value = reserva ? (reserva.hora || '20:00') : '20:00';
+        document.getElementById('rcPersonas').value = reserva ? (reserva.personas || 2) : 2;
+        document.getElementById('rcNotas').value = reserva ? (reserva.notas || '') : '';
+        document.getElementById('rcEstado').value = reserva
+            ? (reserva.estado || 'Pendiente')
+            : 'Pendiente';
+        document.getElementById('rcFormFeedback').textContent = '';
+
+        const btn = document.getElementById('rcFormBtn');
+        if (btn) { btn.disabled = false; btn.textContent = 'Guardar reserva'; }
+
+        openModal('rcModalForm');
+    }
+
+    async function rcGuardarReserva(event) {
+        event.preventDefault();
+        const feedback = document.getElementById('rcFormFeedback');
+        const btn = document.getElementById('rcFormBtn');
+        const data = {
+            nombre: document.getElementById('rcNombre').value.trim(),
+            apellido: document.getElementById('rcApellido').value.trim(),
+            dni: document.getElementById('rcDni').value.trim(),
+            telefono: document.getElementById('rcTelefono').value.trim(),
+            fecha: document.getElementById('rcFecha').value,
+            hora: document.getElementById('rcHora').value,
+            personas: document.getElementById('rcPersonas').value,
+            notas: document.getElementById('rcNotas').value.trim(),
+            estado: document.getElementById('rcEstado').value,
+        };
+
+        if (!data.nombre || !data.apellido || !data.dni || !data.telefono ||
+                !data.fecha || !data.hora || !data.personas) {
+            feedback.textContent = 'Completá todos los datos de la reserva.';
+            return;
+        }
+
+        feedback.textContent = '';
+        if (btn) { btn.disabled = true; btn.textContent = 'Guardando…'; }
+
+        try {
+            if (rcEditId) {
+                data._esperado = rcEditEsperado;
+                await rcApi(RC_API_RESERVAS + '/' + rcEditId, {
+                    method: 'POST', body: JSON.stringify(data)
+                });
+            } else {
+                await rcApi(RC_API_RESERVAS, {
+                    method: 'POST', body: JSON.stringify(data)
+                });
+            }
+            const fecha = data.fecha;
+            closeModal('rcModalForm');
+            rcMostrarToast(rcEditId ? 'Reserva actualizada' : 'Reserva creada');
+            rcEditId = null;
+            rcEditEsperado = null;
+            await rcCargarReservas(false);
+            rcIrAFecha(fecha);
+        } catch (err) {
+            feedback.textContent = err.message;
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = 'Guardar reserva'; }
+        }
+    }
+
+    async function rcCambiarEstado(id, estado) {
+        if (estado === 'Cancelado' &&
+                !confirm('¿Cancelar esta reserva? La fila queda en la planilla como cancelada.')) {
+            return;
+        }
+        const reserva = rcReservas.find(function (r) { return r.id === id; });
+        const esperado = reserva
+            ? { dni: reserva.dni || '', fecha: reserva.fecha || '', hora: reserva.hora || '' }
+            : null;
+        try {
+            await rcApi(RC_API_RESERVAS + '/' + id + '/estado', {
+                method: 'POST',
+                body: JSON.stringify({ estado: estado, _esperado: esperado })
+            });
+            rcMostrarToast(estado === 'Cancelado' ? 'Reserva cancelada' : 'Reserva confirmada');
+            await rcRefrescarReservas();
+        } catch (err) {
+            rcMostrarToast(err.message, true);
+        }
+    }
+
+    async function rcEliminarReserva(id) {
+        if (!confirm('¿Eliminar esta reserva definitivamente? Se borra la fila de la planilla.')) {
+            return;
+        }
+        const reserva = rcReservas.find(function (r) { return r.id === id; });
+        const esperado = reserva
+            ? { dni: reserva.dni || '', fecha: reserva.fecha || '', hora: reserva.hora || '' }
+            : null;
+        try {
+            await rcApi(RC_API_RESERVAS + '/' + id, {
+                method: 'DELETE',
+                body: JSON.stringify({ _esperado: esperado })
+            });
+            rcMostrarToast('Reserva eliminada');
+            await rcRefrescarReservas();
+        } catch (err) {
+            rcMostrarToast(err.message, true);
+        }
+    }
+
+    // ==================== REGISTRADOS ====================
+
+    function rcPersonaHtml(persona) {
+        const nombre = ((persona.nombre || '') + ' ' + (persona.apellido || '')).trim();
+        const inicial = (persona.nombre || '?').charAt(0).toUpperCase();
+        const telefono = String(persona.telefono || '').replace(/\D/g, '');
+        const visitas = parseInt(persona.reservas, 10) || 0;
+        const pref = !!persona.preferencial;
+        const nacimiento = String(persona.nacimiento || '').trim();
+
+        const prefBadge = pref
+            ? '<span class="rc-pref-badge">★ Preferencial</span>'
+            : '';
+        const habBadge = visitas >= 3
+            ? '<span class="rc-hab-badge">Habitúe</span>'
+            : '';
+        const cumple = nacimiento
+            ? '<span class="rc-hab-badge" style="background:#fff7ed;color:#c2410c">🎂 ' + rcEscape(nacimiento) + '</span>'
+            : '';
+        const wa = telefono
+            ? '<a class="rc-wa" href="https://wa.me/' + telefono +
+              '" target="_blank" rel="noopener">WhatsApp</a>'
+            : '';
+        const estrella = persona.dni
+            ? '<button type="button" class="rc-star' + (pref ? ' on' : '') +
+              '" title="' + (pref ? 'Quitar preferencial' : 'Marcar como preferencial') +
+              '" onclick="rcTogglePreferencial(\'' + rcEscape(persona.dni) + '\',' +
+              (pref ? 'false' : 'true') + ')">★</button>'
+            : '';
+
+        const dni = String(persona.dni || '').trim();
+        const attrs = dni ? ' role="button" tabindex="0" data-dni="' + rcEscape(dni) + '"' : '';
+
+        return '<div class="rc-persona' + (pref ? ' pref' : '') + '"' + attrs + '>' +
+            estrella +
+            '<div class="rc-avatar">' + rcEscape(inicial) + '</div>' +
+            '<div class="rc-persona-info">' +
+                '<div class="rc-persona-nombre">' + rcEscape(nombre || 'Sin nombre') + prefBadge + '</div>' +
+                '<div class="rc-persona-meta">DNI ' + rcEscape(persona.dni || '-') + '</div>' +
+                '<div class="rc-persona-extra">' +
+                    '<span>' + visitas + (visitas === 1 ? ' reserva' : ' reservas') + '</span>' +
+                    habBadge + cumple + wa +
+                '</div>' +
+            '</div>' +
+        '</div>';
+    }
+
+    function rcRenderClientes() {
+        const input = document.getElementById('rcBuscarCliente');
+        const q = input ? rcNorm(input.value) : '';
+
+        function coincide(persona) {
+            if (!q) return true;
+            const texto = [persona.nombre, persona.apellido, persona.dni,
+                persona.telefono, persona.horario, persona.registro].join(' ');
+            return rcNorm(texto).indexOf(q) >= 0;
+        }
+
+        const filtrados = rcSuscriptores.filter(coincide);
+        // Disponibilidad = inverso del horario de trabajo:
+        //   trabaja de mañana -> libre por la tarde
+        //   trabaja de tarde   -> libre por la mañana
+        //   eligió "Ninguno"   -> libre siempre
+        // Cada cliente queda en su grupo aunque sea preferencial: la estrella
+        // solo agrega a la lista de preferenciales, no lo mueve.
+        const dispManana = filtrados.filter(function (p) {
+            const h = rcNorm(p.horario);
+            return h.indexOf('tarde') >= 0 ||
+                (h.indexOf('manana') < 0 && h.indexOf('ninguno') < 0);
+        });
+        const dispTarde = filtrados.filter(function (p) {
+            return rcNorm(p.horario).indexOf('manana') >= 0;
+        });
+        const siempre = filtrados.filter(function (p) {
+            return rcNorm(p.horario).indexOf('ninguno') >= 0;
+        });
+        const pref = filtrados.filter(function (p) { return !!p.preferencial; });
+
+        function pintarLista(id, lista, vacio) {
+            const cont = document.getElementById(id);
+            if (!cont) return;
+            cont.innerHTML = lista.length
+                ? lista.map(rcPersonaHtml).join('')
+                : '<div class="rc-vacio">' + vacio + '</div>';
+        }
+
+        pintarLista('rcListaDispManana', dispManana, q ? 'Sin coincidencias en este grupo.' :
+            'Todavía no hay nadie disponible a la mañana.');
+        pintarLista('rcListaDispTarde', dispTarde, q ? 'Sin coincidencias en este grupo.' :
+            'Todavía no hay nadie disponible a la tarde.');
+        pintarLista('rcListaSiempre', siempre, q ? 'Sin coincidencias en este grupo.' :
+            'Todavía no hay clientes disponibles todo el día.');
+        // Lista completa de preferenciales dentro de su modal (con scroll).
+        pintarLista('rcPrefLista', pref, q ? 'Sin coincidencias en preferenciales.' :
+            'Marcá con ★ a los clientes que quieras destacar.');
+
+        function pintarConteo(id, valor) {
+            const el = document.getElementById(id);
+            if (el) el.textContent = valor;
+        }
+        pintarConteo('rcCountDispManana', dispManana.length);
+        pintarConteo('rcCountDispTarde', dispTarde.length);
+        pintarConteo('rcCountSiempre', siempre.length);
+        pintarConteo('rcBtnPrefCount', pref.length);
+
+        const habituesFiltrados = rcHabitues.filter(coincide);
+        pintarConteo('rcBtnHabituesCount', rcHabitues.length);
+        const listaHab = document.getElementById('rcHabituesLista');
+        if (listaHab) {
+            if (!habituesFiltrados.length) {
+                listaHab.innerHTML = '<div class="rc-habitues-empty">' +
+                    (q ? 'Sin coincidencias en el ranking.' :
+                        'Cuando los clientes hagan reservas, van a aparecer acá.') + '</div>';
+            } else {
+                listaHab.innerHTML = habituesFiltrados.map(function (p, i) {
+                    const nombre = ((p.nombre || '') + ' ' + (p.apellido || '')).trim() ||
+                        ('DNI ' + p.dni);
+                    const medalla = i === 0 ? '🥇' : (i === 1 ? '🥈' : (i === 2 ? '🥉' : (i + 1)));
+                    const clase = i < 3 ? 'top' + (i + 1) : '';
+                    const cumple = p.nacimiento
+                        ? ' · 🎂 ' + rcEscape(p.nacimiento) : '';
+                    return '<button type="button" class="rc-hab" data-dni="' +
+                        rcEscape(String(p.dni || '').trim()) + '">' +
+                        '<span class="rc-rank ' + clase + '">' + medalla + '</span>' +
+                        '<span class="rc-hab-info">' +
+                            '<strong>' + rcEscape(nombre) + '</strong>' +
+                            '<small>' + p.reservas + ' visitas · ' +
+                                (p.registrado ? 'Registrado' : 'Invitado') +
+                                (p.preferencial ? ' · ★' : '') + cumple + '</small>' +
+                        '</span>' +
+                    '</button>';
+                }).join('');
+            }
+        }
+
+        // Si el detalle está abierto, se repinta para reflejar cambios (★, etc.).
+        if (rcDetalleDni) rcPintarDetalle();
+    }
+
+    // ==================== DETALLE DEL CLIENTE ====================
+
+    let rcDetalleDni = null;
+
+    function rcFilaDetalle(etiqueta, valor) {
+        return '<div class="rc-det-row">' +
+            '<span class="rc-det-label">' + rcEscape(etiqueta) + '</span>' +
+            '<span class="rc-det-valor">' + (valor || '—') + '</span>' +
+        '</div>';
+    }
+
+    function rcPintarDetalle() {
+        const cont = document.getElementById('rcDetalleCliente');
+        if (!cont || !rcDetalleDni) return;
+
+        const dni = rcDetalleDni;
+        const p = rcSuscriptores.find(function (x) { return x.dni === dni; }) || null;
+        const h = rcHabitues.find(function (x) { return x.dni === dni; }) || null;
+        const base = p || (h ? {
+            nombre: h.nombre, apellido: h.apellido, dni: h.dni, telefono: h.telefono,
+            horario: h.horario, preferencial: h.preferencial,
+            nacimiento: h.nacimiento, registro: h.registro
+        } : null);
+
+        if (!base) {
+            cont.innerHTML = '<div class="rc-vacio">No encontramos los datos de este cliente.</div>';
+            return;
+        }
+
+        const nombre = ((base.nombre || '') + ' ' + (base.apellido || '')).trim() || 'Sin nombre';
+        const inicial = (base.nombre || '?').charAt(0).toUpperCase();
+        const tel = String(base.telefono || '').replace(/\D/g, '');
+        const pref = !!base.preferencial;
+        const nacimiento = String(base.nacimiento || '').trim();
+        const registro = String(base.registro || '').trim();
+        const horario = String(base.horario || '').trim();
+        const visitas = h ? (parseInt(h.reservas, 10) || 0) : 0;
+        const edad = rcEdadTexto(nacimiento);
+
+        const estrella = '<button type="button" class="rc-star' + (pref ? ' on' : '') +
+            '" title="' + (pref ? 'Quitar preferencial' : 'Marcar como preferencial') +
+            '" onclick="rcTogglePreferencial(\'' + rcEscape(String(base.dni || '').trim()) +
+            '\',' + (pref ? 'false' : 'true') + ')">★</button>';
+
+        cont.innerHTML =
+            '<div class="rc-det-head">' +
+                '<div class="rc-avatar rc-avatar-lg">' + rcEscape(inicial) + '</div>' +
+                '<div class="rc-det-titulo">' +
+                    '<div class="rc-det-nombre">' + rcEscape(nombre) +
+                        (pref ? ' <span class="rc-pref-badge">★ Preferencial</span>' : '') +
+                        (visitas >= 3 ? ' <span class="rc-hab-badge">Habitúe</span>' : '') +
+                    '</div>' +
+                    '<div class="rc-det-sub">DNI ' + rcEscape(String(base.dni || '-')) + '</div>' +
+                '</div>' +
+                estrella +
+            '</div>' +
+            '<div class="rc-det-grid">' +
+                rcFilaDetalle('DNI', rcEscape(String(base.dni || ''))) +
+                rcFilaDetalle('WhatsApp', tel
+                    ? '<a href="https://wa.me/' + tel + '" target="_blank" rel="noopener">' +
+                      rcEscape(String(base.telefono || '')) + '</a>'
+                    : '') +
+                rcFilaDetalle('Horario de trabajo', rcEscape(horario)) +
+                rcFilaDetalle('Disponible', rcEscape(rcDisponibilidadTexto(horario))) +
+                rcFilaDetalle('Fecha de nacimiento', rcEscape(nacimiento) +
+                    (edad ? ' <span class="rc-det-edad">(' + edad + ')</span>' : '')) +
+                rcFilaDetalle('Fecha de registro', rcEscape(registro)) +
+                rcFilaDetalle('Reservas realizadas', String(visitas)) +
+            '</div>' +
+            (tel
+                ? '<div class="rc-det-acciones">' +
+                  '<a class="btn btn-primary rc-det-wa" href="https://wa.me/' + tel +
+                  '" target="_blank" rel="noopener">WhatsApp</a>' +
+                  '</div>'
+                : '');
+    }
+
+    function rcVerCliente(dni) {
+        dni = String(dni == null ? '' : dni).trim();
+        if (!dni) return;
+        rcDetalleDni = dni;
+        rcPintarDetalle();
+        openModal('rcModalCliente');
+    }
+
+    async function rcTogglePreferencial(dni, valor) {
+        if (!dni || rcPrefBusy) return;
+        rcPrefBusy = true;
+        try {
+            await rcApi(RC_API_CLIENTES + '/' + encodeURIComponent(dni) + '/preferencial', {
+                method: 'POST', body: JSON.stringify({ preferencial: !!valor })
+            });
+            rcSuscriptores.forEach(function (p) {
+                if (p.dni === dni) p.preferencial = !!valor;
+            });
+            rcHabitues.forEach(function (p) {
+                if (p.dni === dni) p.preferencial = !!valor;
+            });
+            rcRenderClientes();
+            rcMostrarToast(valor
+                ? 'Cliente marcado como preferencial ★'
+                : 'Se quitó de preferenciales');
+        } catch (err) {
+            rcMostrarToast(err.message, true);
+        } finally {
+            rcPrefBusy = false;
+        }
+    }
+
+    async function rcCargarClientes(forzar) {
+        try {
+            const data = await rcApi(forzar ? RC_API_CLIENTES + '?refresh=1' : RC_API_CLIENTES);
+            rcSuscriptores = Array.isArray(data.suscriptores) ? data.suscriptores : [];
+            rcHabitues = Array.isArray(data.habitues) ? data.habitues : [];
+            rcRenderClientes();
+            if (data.warning) rcMostrarToast(data.warning, true);
+        } catch (err) {
+            ['rcListaDispManana', 'rcListaDispTarde', 'rcListaSiempre',
+             'rcPrefLista', 'rcHabituesLista'].forEach(function (id) {
+                const cont = document.getElementById(id);
+                if (cont) cont.innerHTML = '<div class="rc-vacio">' + rcEscape(err.message) + '</div>';
+            });
+            rcMostrarToast(err.message, true);
+        }
+    }
+
+    // ==================== INICIO ====================
+
+    document.addEventListener('click', function (event) {
+        if (!event.target.closest('.rc-search')) {
+            document.querySelectorAll('.rc-results.open').forEach(function (box) {
+                box.classList.remove('open');
+            });
+        }
+    });
+
+    // Clic en cualquier ficha de cliente (grupos, ranking, preferenciales):
+    // abre el modal con el detalle. La estrella y los enlaces tienen su propia
+    // acción y no deben abrirlo.
+    document.addEventListener('click', function (event) {
+        const target = event.target;
+        if (!target || !target.closest) return;
+        if (target.closest('.rc-star') || target.closest('a')) return;
+        const ficha = target.closest('.rc-persona[data-dni], .rc-hab[data-dni]');
+        if (!ficha) return;
+        rcVerCliente(ficha.getAttribute('data-dni'));
+    });
+
+    // Teclado: Enter o Espacio sobre una ficha también abre el detalle.
+    document.addEventListener('keydown', function (event) {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        const target = event.target;
+        if (!target || !target.closest) return;
+        const ficha = target.closest('.rc-persona[data-dni]');
+        if (!ficha) return;
+        event.preventDefault();
+        rcVerCliente(ficha.getAttribute('data-dni'));
+    });
+
+    (function () {
+        rcInitHoras();
+        let tab = 'reservas';
+        try { tab = localStorage.getItem('rcTab') || 'reservas'; } catch (e) {}
+        if (tab !== 'clientes') tab = 'reservas';
+        rcCambiarTab(tab);
+        rcCargarReservas(false);
+        rcCargarClientes();
+    })();
+</script>
+{% endblock %}

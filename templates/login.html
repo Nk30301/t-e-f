@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Iniciar Sesión - Time for Events</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    {% block raw_content %}
+    <div class="login-page">
+        <div class="login-card fade-in">
+            {% if sucursal and sucursal.logo %}
+            <div class="logo-placeholder"><img src="{{ url_for('uploaded_file', filename=sucursal.logo) }}" style="max-height:150px;max-width:300px;object-fit:contain"></div>
+            {% else %}
+            <div class="logo-placeholder">☕</div>
+            {% endif %}
+            <h1>{{ sucursal.nombre or 'Time for Events' }}</h1>
+            <p class="subtitle">Sistema de Gestión</p>
+            {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                <div class="alert alert-{{ category }}">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+            {% endwith %}
+            <form method="POST">
+                <div class="form-group">
+                    <label>Usuario</label>
+                    <input type="text" name="username" class="form-control" placeholder="Ingrese su usuario" required autofocus>
+                </div>
+                <div class="form-group">
+                    <label>Contraseña</label>
+                    <input type="password" name="password" class="form-control" placeholder="Ingrese su contraseña" required>
+                </div>
+                <button type="submit" class="btn btn-primary btn-lg w-full mt-10">Ingresar</button>
+            </form>
+            <p style="text-align:center;margin-top:20px;font-size:0.8rem;color:var(--text-muted)">
+                Acceso: admin / admin123
+            </p>
+        </div>
+    </div>
+    {% endblock %}
+</body>
+</html>
