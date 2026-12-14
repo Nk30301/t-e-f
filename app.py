@@ -2933,10 +2933,34 @@ def _enviar_mail_notificacion(asunto, cuerpo):
     port = int(os.environ.get('TFE_SMTP_PORT') or '587')
     user = (os.environ.get('TFE_SMTP_USER') or '').strip()
     password = (os.environ.get('TFE_SMTP_PASS') or '').replace(' ', '').strip()
-    remitente = (os.environ.get('TFE_SMTP_FROM') or user or destino).strip()
+    remitente = (os.environ.get('TFE_SMTP_FROM') or os.environ.get('TFE_MAIL_FROM') or user or destino).strip()
+    resend_key = (os.environ.get('TFE_RESEND_API_KEY') or '').strip()
 
+    # Opcion 1: Resend por HTTPS (funciona en Render aunque SMTP este bloqueado)
+    if resend_key:
+        try:
+            import json as _json
+            from urllib.request import Request, urlopen
+            payload = _json.dumps({
+                'from': remitente or 'Time for Events <onboarding@resend.dev>',
+                'to': [destino],
+                'subject': asunto,
+                'text': cuerpo,
+            }).encode('utf-8')
+            req = Request('https://api.resend.com/emails', data=payload, method='POST')
+            req.add_header('Authorization', f'Bearer {resend_key}')
+            req.add_header('Content-Type', 'application/json')
+            with urlopen(req, timeout=20) as resp:
+                resp.read()
+            print(f'[MAIL] enviado (Resend) a {destino}: {asunto}', flush=True)
+            return True
+        except Exception as e:
+            print(f'[MAIL] error (Resend): {e}', flush=True)
+            return False
+
+    # Opcion 2: SMTP
     if not user or not password:
-        print('[MAIL] omitido (falta TFE_SMTP_USER/TFE_SMTP_PASS)', flush=True)
+        print('[MAIL] omitido (falta TFE_SMTP_USER/TFE_SMTP_PASS o TFE_RESEND_API_KEY)', flush=True)
         return False
 
     try:
