@@ -2536,6 +2536,34 @@ def descargar_reporte_asistencia(empleado_id):
 
 # ==================== QR INGRESO/SALIDA ====================
 
+def _qr_con_logo(data, logo_path=None, box_size=10, border=4):
+    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_H, box_size=box_size, border=border)
+    qr.add_data(data)
+    qr.make(fit=True)
+    img = qr.make_image(fill_color="black", back_color="white").convert('RGBA')
+    if logo_path and os.path.exists(logo_path):
+        try:
+            from PIL import Image
+            logo = Image.open(logo_path).convert('RGBA')
+            # logo en el centro (max 25% del QR)
+            qr_w, qr_h = img.size
+            max_size = int(qr_w * 0.25)
+            logo.thumbnail((max_size, max_size), Image.LANCZOS)
+            # fondo blanco detras del logo para legibilidad
+            pad = 10
+            bg = Image.new('RGBA', (logo.size[0] + pad*2, logo.size[1] + pad*2), 'white')
+            pos_bg = ((qr_w - bg.size[0]) // 2, (qr_h - bg.size[1]) // 2)
+            img.paste(bg, pos_bg)
+            pos = ((qr_w - logo.size[0]) // 2, (qr_h - logo.size[1]) // 2)
+            img.paste(logo, pos, mask=logo)
+        except Exception:
+            pass
+    buffer = io.BytesIO()
+    img.convert('RGB').save(buffer, format='PNG')
+    buffer.seek(0)
+    return base64.b64encode(buffer.getvalue()).decode()
+
+
 @app.route('/api/qr-generar')
 @login_required
 def generar_qr():
@@ -2547,6 +2575,20 @@ def generar_qr():
     buffer.seek(0)
     img_base64 = base64.b64encode(buffer.getvalue()).decode()
     return jsonify({'qr': f"data:image/png;base64,{img_base64}", 'data': qr_data})
+
+
+@app.route('/api/qr-portal')
+@login_required
+def generar_qr_portal():
+    if current_user.rol != 'admin':
+        return jsonify({'success': False}), 403
+    url = (os.environ.get('TFE_PORTAL_URL') or 'https://t-e-f.onrender.com/portal').strip()
+    sucursal = Sucursal.query.first()
+    logo_path = None
+    if sucursal and sucursal.logo:
+        logo_path = os.path.join(app.config['UPLOAD_FOLDER'], sucursal.logo)
+    img_base64 = _qr_con_logo(url, logo_path=logo_path)
+    return jsonify({'qr': f"data:image/png;base64,{img_base64}", 'url': url})
 
 # ==================== MOVIMIENTOS ====================
 

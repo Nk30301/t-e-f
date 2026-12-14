@@ -1412,7 +1412,7 @@
             const data = await res.json();
             if (!res.ok || !data.success) throw new Error(data.error || 'No se pudo registrar');
             closeModal('rcModalNuevoCliente');
-            rcToast('Cliente registrado');
+            rcMostrarToast('Cliente registrado');
             await rcCargarClientes(true);
         } catch (e) {
             err.textContent = e.message || 'Error';
@@ -1436,7 +1436,7 @@
             if (!res.ok || !data.success) throw new Error(data.error || 'No se pudo eliminar');
             closeModal('rcModalCliente');
             rcDetalleDni = null;
-            rcToast('Cliente eliminado');
+            rcMostrarToast('Cliente eliminado');
             await rcCargarClientes(true);
         } catch (e) {
             alert(e.message || 'Error al eliminar');

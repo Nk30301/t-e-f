@@ -403,17 +403,26 @@
 
 
 <!-- QR -->
-<div class="tab-content" id="tab-qr">
-    <div class="card">
-        <div class="card-header"><h3>QR de carta o portal</h3></div>
-        <div class="card-body text-center">
-            <p class="text-muted mb-20">Código QR para cualquier tipo de información.</p>
-            <div id="qrContainer" style="margin:20px auto"></div>
-            <button class="btn btn-primary mt-10" onclick="generarQR()">🔄 Generar QR</button>
-            <button class="btn btn-success mt-10" onclick="descargarQR()">📥 Descargar QR</button>
+        <div class="tab-content" id="tab-qr">
+            <div class="card" style="margin-bottom:20px">
+                <div class="card-header"><h3>QR del portal online (Render)</h3></div>
+                <div class="card-body" style="text-align:center">
+                    <p class="text-muted mb-20">QR permanente para que tus clientes abran el portal. Lleva a: <strong>https://t-e-f.onrender.com/portal</strong></p>
+                    <div id="qrPortalContainer" style="margin:20px auto"></div>
+                    <button class="btn btn-primary mt-10" id="btnGenQrPortal" onclick="generarQRPortal()">Generar QR del portal</button>
+                    <button class="btn btn-success mt-10" onclick="descargarQRPortal()">Descargar QR</button>
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-header"><h3>QR de ingreso/salida</h3></div>
+                <div class="card-body" style="text-align:center">
+                    <p class="text-muted mb-20">Codigo QR para ingreso/salida del personal.</p>
+                    <div id="qrContainer" style="margin:20px auto"></div>
+                    <button class="btn btn-primary mt-10" onclick="generarQR()">Generar QR</button>
+                    <button class="btn btn-success mt-10" onclick="descargarQR()">Descargar QR</button>
+                </div>
+            </div>
         </div>
-    </div>
-</div>
 
 <!-- TEMA -->
 <div class="tab-content" id="tab-tema">
@@ -823,6 +832,27 @@ async function generarQR() {
         const data = await res.json();
         document.getElementById('qrContainer').innerHTML = `<img src="${data.qr}" style="max-width:300px;border:1px solid var(--border);border-radius:12px;padding:10px;background:white">`;
     } catch(e) { alert('Error generando QR'); }
+}
+
+async function generarQRPortal() {
+    const btn = document.getElementById('btnGenQrPortal');
+    if (btn) { btn.disabled = true; btn.dataset.originalHtml = btn.innerHTML; btn.innerHTML = '<span class="btn-loading-spinner"></span>'; }
+    try {
+        const res = await fetch('/api/qr-portal');
+        const data = await res.json();
+        if (!data.qr) throw new Error(data.error || 'No se pudo generar');
+        document.getElementById('qrPortalContainer').innerHTML = `<img id="qrPortalImg" src="${data.qr}" style="max-width:320px;border:1px solid var(--border);border-radius:12px;padding:10px;background:white">`;
+    } catch(e) { alert('Error generando QR del portal'); }
+    finally { if (btn) { btn.disabled = false; btn.innerHTML = btn.dataset.originalHtml || 'Generar QR del portal'; } }
+}
+
+function descargarQRPortal() {
+    const img = document.getElementById('qrPortalImg') || document.querySelector('#qrPortalContainer img');
+    if (!img) { alert('Primero genera el QR del portal'); return; }
+    const a = document.createElement('a');
+    a.href = img.src;
+    a.download = 'qr_portal_time_for_events.png';
+    a.click();
 }
 
 async function descargarQR() {

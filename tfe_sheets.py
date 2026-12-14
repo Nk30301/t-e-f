@@ -782,6 +782,10 @@ def registrar_suscriptor(data):
     dni = _solo_digitos(data.get("dni"))
     telefono = _limpiar_texto(data.get("telefono"), 30)
     horario = _limpiar_texto(data.get("horario"), 20).capitalize()
+    if horario == "Manana":
+        horario = "Mañana"
+    if horario == "Ninguno":
+        horario = "Ninguno" 
     nacimiento = _fecha_nacimiento_normalizada(
         data.get("nacimiento") or data.get("fecha_nacimiento")
     )
@@ -893,6 +897,10 @@ def actualizar_suscriptor(dni_original, data):
     dni = _solo_digitos(data.get("dni"))
     telefono = _limpiar_texto(data.get("telefono"), 30)
     horario = _limpiar_texto(data.get("horario"), 20).capitalize()
+    if horario == "Manana":
+        horario = "Mañana"
+    if horario == "Ninguno":
+        horario = "Ninguno" 
     nacimiento = _fecha_nacimiento_normalizada(
         data.get("nacimiento") or data.get("fecha_nacimiento")
     )
