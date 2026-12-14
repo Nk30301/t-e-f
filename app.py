@@ -2559,43 +2559,13 @@ def _qr_con_logo(data, logo_path=None, box_size=10, border=4, fill_color="black"
     return img
 
 
-def _qr_portal_estetico(data, logo_path=None):
+def _qr_portal_estetico(data, logo_path=None, nombre_negocio=''):
     from PIL import Image, ImageDraw, ImageFont
 
-    # colores del sistema (cafe)
     dark = (62, 39, 35)       # #3E2723
-    mid = (93, 64, 55)        # #5D4037
     accent = (139, 69, 19)    # #8B4513
-    cream = (251, 246, 241)   # crema claro
-    card = (255, 252, 248)
+    cream = (251, 246, 241)
 
-    qr_img = _qr_con_logo(data, logo_path=logo_path, box_size=12, border=4, fill_color=dark, back_color="white")
-    qr_w, qr_h = qr_img.size
-
-    # lienzo tipo tarjeta
-    W = qr_w + 160
-    H = qr_h + 300
-    canvas = Image.new('RGB', (W, H), cream)
-    draw = ImageDraw.Draw(canvas)
-
-    # tarjeta interna
-    margin = 28
-    draw.rounded_rectangle([margin, margin, W-margin, H-margin], radius=28, fill=card, outline=(220, 200, 185), width=2)
-
-    # esquinas decorativas
-    corner_len = 42
-    corner_w = 4
-    inset = margin + 18
-    # top-left
-    draw.line([(inset, inset+corner_len), (inset, inset), (inset+corner_len, inset)], fill=accent, width=corner_w)
-    # top-right
-    draw.line([(W-inset-corner_len, inset), (W-inset, inset), (W-inset, inset+corner_len)], fill=accent, width=corner_w)
-    # bottom-left
-    draw.line([(inset, H-inset-corner_len), (inset, H-inset), (inset+corner_len, H-inset)], fill=accent, width=corner_w)
-    # bottom-right
-    draw.line([(W-inset-corner_len, H-inset), (W-inset, H-inset), (W-inset, H-inset-corner_len)], fill=accent, width=corner_w)
-
-    # fuentes
     def font(size, bold=False):
         candidates = [
             "C:/Windows/Fonts/georgiab.ttf" if bold else "C:/Windows/Fonts/georgia.ttf",
@@ -2609,62 +2579,127 @@ def _qr_portal_estetico(data, logo_path=None):
                 pass
         return ImageFont.load_default()
 
-    # texto superior
-    y = margin + 42
-    title = "ESCANEA Y DESCUBRE"
-    f_title = font(26, bold=True)
-    bbox = draw.textbbox((0,0), title, font=f_title)
-    tw = bbox[2]-bbox[0]
-    draw.text(((W-tw)//2, y), title, fill=dark, font=f_title)
-    y += (bbox[3]-bbox[1]) + 10
+    # QR base (marrón sobre blanco, alta corrección)
+    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_H, box_size=14, border=4)
+    qr.add_data(data)
+    qr.make(fit=True)
+    qr_img = qr.make_image(fill_color=dark, back_color="white").convert('RGBA')
+    qr_w, qr_h = qr_img.size
 
-    sub = "NUESTRA CARTA DIGITAL"
-    f_sub = font(16, bold=False)
-    bbox = draw.textbbox((0,0), sub, font=f_sub)
-    tw = bbox[2]-bbox[0]
-    draw.text(((W-tw)//2, y), sub, fill=mid, font=f_sub)
-    y += (bbox[3]-bbox[1]) + 28
+    # Placa central blanca dentro del QR para logo + nombre
+    nombre = (nombre_negocio or '').strip()
+    # preparar logo
+    logo = None
+    if logo_path and os.path.exists(logo_path):
+        try:
+            logo = Image.open(logo_path).convert('RGBA')
+        except Exception:
+            logo = None
 
-    # marco del QR
-    qr_x = (W - qr_w) // 2
-    qr_y = y
-    frame_pad = 14
-    draw.rounded_rectangle([qr_x-frame_pad, qr_y-frame_pad, qr_x+qr_w+frame_pad, qr_y+qr_h+frame_pad],
-                           radius=16, fill="white", outline=(225, 210, 198), width=2)
-    canvas.paste(qr_img.convert('RGB'), (qr_x, qr_y))
+    # tamaño de placa central (dentro del QR, no tapar demasiado)
+    max_plaque_w = int(qr_w * 0.42)
+    max_logo_h = int(qr_h * 0.20)
+    max_logo_w = int(max_plaque_w - 36)
 
-    # texto inferior
-    y2 = qr_y + qr_h + frame_pad + 26
-    line = "Time for Events"
-    f_brand = font(24, bold=True)
-    bbox = draw.textbbox((0,0), line, font=f_brand)
-    tw = bbox[2]-bbox[0]
-    draw.text(((W-tw)//2, y2), line, fill=accent, font=f_brand)
-    y2 += (bbox[3]-bbox[1]) + 10
+    logo_draw = None
+    if logo:
+        logo.thumbnail((max_logo_w, max_logo_h), Image.LANCZOS)
+        logo_draw = logo
 
-    url_txt = "t-e-f.onrender.com/portal"
-    f_url = font(14, bold=False)
-    bbox = draw.textbbox((0,0), url_txt, font=f_url)
-    tw = bbox[2]-bbox[0]
-    draw.text(((W-tw)//2, y2), url_txt, fill=(120, 100, 90), font=f_url)
+    # medir nombre
+    f_name = font(22, bold=True)
+    name_lines = []
+    if nombre:
+        # partir en 2 lineas si es largo
+        words = nombre.split()
+        line = ''
+        for w in words:
+            test = (line + ' ' + w).strip()
+            bbox = ImageDraw.Draw(Image.new('RGB',(1,1))).textbbox((0,0), test, font=f_name)
+            if bbox[2]-bbox[0] <= max_plaque_w - 24 and line:
+                line = test
+            elif not line:
+                line = test
+            else:
+                name_lines.append(line)
+                line = w
+        if line:
+            name_lines.append(line)
+    if not name_lines and nombre:
+        name_lines = [nombre]
+
+    # calcular alto de placa
+    text_h = 0
+    line_heights = []
+    dummy = ImageDraw.Draw(Image.new('RGB',(1,1)))
+    for ln in name_lines:
+        bb = dummy.textbbox((0,0), ln, font=f_name)
+        lh = bb[3]-bb[1]
+        line_heights.append(lh)
+        text_h += lh + 4
+    if text_h > 0:
+        text_h += 6
+
+    logo_h = logo_draw.size[1] if logo_draw else 0
+    logo_w = logo_draw.size[0] if logo_draw else 0
+    plaque_w = max_plaque_w
+    plaque_h = 20 + logo_h + (10 if logo_draw and name_lines else 0) + text_h + 20
+    plaque_w = max(plaque_w, logo_w + 36)
+    # limitar para no romper escaneo
+    plaque_w = min(plaque_w, int(qr_w * 0.46))
+    plaque_h = min(plaque_h, int(qr_h * 0.46))
+
+    # recomponer si se limitó: reducir logo si hace falta
+    if logo_draw and (logo_h + text_h + 40) > plaque_h:
+        new_logo_h = max(30, plaque_h - text_h - 40)
+        ratio = new_logo_h / float(logo_draw.size[1])
+        logo_draw = logo_draw.resize((max(1,int(logo_draw.size[0]*ratio)), max(1,int(logo_draw.size[1]*ratio))), Image.LANCZOS)
+        logo_h = logo_draw.size[1]
+        logo_w = logo_draw.size[0]
+
+    plaque = Image.new('RGBA', (plaque_w, plaque_h), (255,255,255,255))
+    pd = ImageDraw.Draw(plaque)
+    # borde suave
+    pd.rounded_rectangle([0,0,plaque_w-1,plaque_h-1], radius=14, outline=(230, 215, 200), width=2)
+
+    cur_y = (plaque_h - (logo_h + (10 if logo_draw and name_lines else 0) + text_h)) // 2
+    if logo_draw:
+        lx = (plaque_w - logo_draw.size[0]) // 2
+        plaque.paste(logo_draw, (lx, cur_y), mask=logo_draw)
+        cur_y += logo_draw.size[1] + (10 if name_lines else 0)
+
+    for i, ln in enumerate(name_lines):
+        bb = pd.textbbox((0,0), ln, font=f_name)
+        tw = bb[2]-bb[0]
+        pd.text(((plaque_w - tw)//2, cur_y), ln, fill=dark, font=f_name)
+        cur_y += line_heights[i] + 4
+
+    # pegar placa en centro del QR
+    px = (qr_w - plaque_w) // 2
+    py = (qr_h - plaque_h) // 2
+    qr_img.paste(plaque, (px, py), mask=plaque)
+
+    # tarjeta exterior simple (sin URL)
+    margin = 36
+    W = qr_w + margin*2
+    H = qr_h + margin*2
+    canvas = Image.new('RGB', (W, H), cream)
+    draw = ImageDraw.Draw(canvas)
+    # esquinas decorativas
+    corner_len = 36
+    corner_w = 4
+    inset = 16
+    draw.line([(inset, inset+corner_len), (inset, inset), (inset+corner_len, inset)], fill=accent, width=corner_w)
+    draw.line([(W-inset-corner_len, inset), (W-inset, inset), (W-inset, inset+corner_len)], fill=accent, width=corner_w)
+    draw.line([(inset, H-inset-corner_len), (inset, H-inset), (inset+corner_len, H-inset)], fill=accent, width=corner_w)
+    draw.line([(W-inset-corner_len, H-inset), (W-inset, H-inset), (W-inset, H-inset-corner_len)], fill=accent, width=corner_w)
+
+    canvas.paste(qr_img.convert('RGB'), (margin, margin))
 
     buffer = io.BytesIO()
-    canvas.save(buffer, format='PNG', quality=95)
+    canvas.save(buffer, format='PNG')
     buffer.seek(0)
     return base64.b64encode(buffer.getvalue()).decode()
-
-
-@app.route('/api/qr-generar')
-@login_required
-def generar_qr():
-    sucursal = Sucursal.query.first()
-    qr_data = f"CAFETERIA_INGRESO:{sucursal.id if sucursal else 1}:{sucursal.nombre if sucursal else 'default'}"
-    img = qrcode.make(qr_data)
-    buffer = io.BytesIO()
-    img.save(buffer, format='PNG')
-    buffer.seek(0)
-    img_base64 = base64.b64encode(buffer.getvalue()).decode()
-    return jsonify({'qr': f"data:image/png;base64,{img_base64}", 'data': qr_data})
 
 
 @app.route('/api/qr-portal')
@@ -2675,9 +2710,12 @@ def generar_qr_portal():
     url = (os.environ.get('TFE_PORTAL_URL') or 'https://t-e-f.onrender.com/portal').strip()
     sucursal = Sucursal.query.first()
     logo_path = None
-    if sucursal and sucursal.logo:
-        logo_path = os.path.join(app.config['UPLOAD_FOLDER'], sucursal.logo)
-    img_base64 = _qr_portal_estetico(url, logo_path=logo_path)
+    nombre = ''
+    if sucursal:
+        nombre = sucursal.nombre or ''
+        if sucursal.logo:
+            logo_path = os.path.join(app.config['UPLOAD_FOLDER'], sucursal.logo)
+    img_base64 = _qr_portal_estetico(url, logo_path=logo_path, nombre_negocio=nombre)
     return jsonify({'qr': f"data:image/png;base64,{img_base64}", 'url': url})
 
 # ==================== MOVIMIENTOS ====================
