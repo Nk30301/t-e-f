@@ -2951,6 +2951,8 @@ def _enviar_mail_notificacion(asunto, cuerpo):
             req = Request('https://api.resend.com/emails', data=payload, method='POST')
             req.add_header('Authorization', f'Bearer {resend_key}')
             req.add_header('Content-Type', 'application/json')
+            req.add_header('Accept', 'application/json')
+            req.add_header('User-Agent', 'TimeForEvents/1.0')
             try:
                 with urlopen(req, timeout=20) as resp:
                     resp.read()
