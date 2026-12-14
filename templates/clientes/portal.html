@@ -769,9 +769,6 @@
                         <div class="account-meta" id="cuentaHorario" hidden></div>
                     </div>
                 </div>
-                <p class="modal-help account-note">
-                    <a class="link-btn" id="cuentaWhatsapp" href="#" target="_blank" rel="noopener" hidden>Ver mi WhatsApp</a>
-                </p>
                 <button type="button" class="btn-reserva btn-outline" id="btnEditarPerfil" style="margin-top:4px" onclick="toggleEditarPerfil()">Editar mis datos</button>
                 <form id="perfilForm" onsubmit="guardarPerfil(event)" hidden style="margin-top:14px;text-align:left">
                     <div class="form-row">
@@ -1094,10 +1091,6 @@
             if (dniEl) { dniEl.textContent = ''; dniEl.hidden = true; }
             const horario = qs('cuentaHorario');
             if (horario) horario.hidden = true;
-            const wa = qs('cuentaWhatsapp');
-            const href = waHref(suscriptor.telefono);
-            if (href) { wa.href = href; wa.hidden = false; }
-            else { wa.hidden = true; }
         }
 
         let cargandoMisReservas = false;

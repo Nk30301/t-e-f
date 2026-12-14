@@ -1294,8 +1294,12 @@
             }
         }
 
-        // Si el detalle está abierto, se repinta para reflejar cambios (★, etc.).
-        if (rcDetalleDni) rcPintarDetalle();
+        // Si el detalle esta abierto, se repinta para reflejar cambios.
+        if (rcDetalleDni) {
+            var existe = rcSuscriptores.find(function(x){return x.dni===rcDetalleDni;}) || rcHabitues.find(function(x){return x.dni===rcDetalleDni;});
+            if (existe) rcPintarDetalle();
+            else { rcDetalleDni = null; try{closeModal('rcModalCliente');}catch(e){} }
+        }
     }
 
     // ==================== DETALLE DEL CLIENTE ====================
