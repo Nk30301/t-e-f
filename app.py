@@ -2926,6 +2926,17 @@ def cancelar_reserva(reserva_id):
 # ==================== EMAIL ====================
 print('[TFE] build con notificaciones por mail activo', flush=True)
 
+def _parse_mail_from(value, default_email):
+    value = (value or '').strip()
+    if '<' in value and '>' in value:
+        name = value.split('<', 1)[0].strip().strip('"')
+        email = value.split('<', 1)[1].split('>', 1)[0].strip()
+        return {'name': name or 'Time for Events', 'email': email or default_email}
+    if value:
+        return {'name': 'Time for Events', 'email': value}
+    return {'name': 'Time for Events', 'email': default_email}
+
+
 def _enviar_mail_notificacion(asunto, cuerpo):
     # Envia un mail de notificacion. No rompe el flujo si falla o no esta configurado.
     destino = (os.environ.get('TFE_NOTIFY_EMAIL') or 'timeforeventstfe@gmail.com').strip()
@@ -2935,8 +2946,43 @@ def _enviar_mail_notificacion(asunto, cuerpo):
     password = (os.environ.get('TFE_SMTP_PASS') or '').replace(' ', '').strip()
     remitente = (os.environ.get('TFE_SMTP_FROM') or os.environ.get('TFE_MAIL_FROM') or user or destino).strip()
     resend_key = (os.environ.get('TFE_RESEND_API_KEY') or '').strip()
+    brevo_key = (os.environ.get('TFE_BREVO_API_KEY') or '').strip()
 
-    # Opcion 1: Resend por HTTPS (funciona en Render aunque SMTP este bloqueado)
+    # Opcion 1: Brevo por HTTPS (permite enviar a cualquier correo; requiere remitente verificado en Brevo)
+    if brevo_key:
+        try:
+            import json as _json
+            from urllib.request import Request, urlopen
+            from urllib.error import HTTPError
+            sender = _parse_mail_from(remitente, default_email=destino)
+            payload = _json.dumps({
+                'sender': sender,
+                'to': [{'email': destino}],
+                'subject': asunto,
+                'textContent': cuerpo,
+            }).encode('utf-8')
+            req = Request('https://api.brevo.com/v3/smtp/email', data=payload, method='POST')
+            req.add_header('api-key', brevo_key)
+            req.add_header('Content-Type', 'application/json')
+            req.add_header('Accept', 'application/json')
+            req.add_header('User-Agent', 'TimeForEvents/1.0')
+            try:
+                with urlopen(req, timeout=20) as resp:
+                    resp.read()
+            except HTTPError as he:
+                detail = ''
+                try:
+                    detail = he.read().decode('utf-8', errors='ignore')
+                except Exception:
+                    pass
+                raise Exception(f'HTTP {he.code}: {detail or he.reason}')
+            print(f'[MAIL] enviado (Brevo) a {destino}: {asunto}', flush=True)
+            return True
+        except Exception as e:
+            print(f'[MAIL] error (Brevo): {e}', flush=True)
+            return False
+
+    # Opcion 2: Resend por HTTPS (funciona en Render; en modo prueba solo envia al correo dueño de la cuenta)
     if resend_key:
         try:
             import json as _json
@@ -2969,9 +3015,9 @@ def _enviar_mail_notificacion(asunto, cuerpo):
             print(f'[MAIL] error (Resend): {e}', flush=True)
             return False
 
-    # Opcion 2: SMTP
+    # Opcion 3: SMTP
     if not user or not password:
-        print('[MAIL] omitido (falta TFE_SMTP_USER/TFE_SMTP_PASS o TFE_RESEND_API_KEY)', flush=True)
+        print('[MAIL] omitido (falta TFE_BREVO_API_KEY / TFE_RESEND_API_KEY / o TFE_SMTP_USER+TFE_SMTP_PASS)', flush=True)
         return False
 
     try:
