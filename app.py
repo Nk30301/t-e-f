@@ -2942,6 +2942,7 @@ def _enviar_mail_notificacion(asunto, cuerpo):
     try:
         from email.message import EmailMessage
         import smtplib
+        import socket
 
         msg = EmailMessage()
         msg['Subject'] = asunto
@@ -2949,15 +2950,28 @@ def _enviar_mail_notificacion(asunto, cuerpo):
         msg['To'] = destino
         msg.set_content(cuerpo)
 
-        if port == 465:
-            with smtplib.SMTP_SSL(host, port, timeout=20) as smtp:
-                smtp.login(user, password)
-                smtp.send_message(msg)
-        else:
-            with smtplib.SMTP(host, port, timeout=20) as smtp:
-                smtp.starttls()
-                smtp.login(user, password)
-                smtp.send_message(msg)
+        # Forzar IPv4 (Render a veces no tiene salida IPv6 y da Network is unreachable)
+        orig_getaddrinfo = socket.getaddrinfo
+        def _ipv4_getaddrinfo(*a, **kw):
+            res = orig_getaddrinfo(*a, **kw)
+            v4 = [r for r in res if r[0] == socket.AF_INET]
+            return v4 or res
+        socket.getaddrinfo = _ipv4_getaddrinfo
+        try:
+            if port == 465:
+                with smtplib.SMTP_SSL(host, port, timeout=20) as smtp:
+                    smtp.login(user, password)
+                    smtp.send_message(msg)
+            else:
+                with smtplib.SMTP(host, port, timeout=20) as smtp:
+                    smtp.ehlo()
+                    smtp.starttls()
+                    smtp.ehlo()
+                    smtp.login(user, password)
+                    smtp.send_message(msg)
+        finally:
+            socket.getaddrinfo = orig_getaddrinfo
+
         print(f'[MAIL] enviado a {destino}: {asunto}', flush=True)
         return True
     except Exception as e:
