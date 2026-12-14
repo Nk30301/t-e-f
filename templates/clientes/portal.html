@@ -772,6 +772,29 @@
                 <p class="modal-help account-note">
                     <a class="link-btn" id="cuentaWhatsapp" href="#" target="_blank" rel="noopener" hidden>Ver mi WhatsApp</a>
                 </p>
+                <button type="button" class="btn-reserva btn-outline" id="btnEditarPerfil" style="margin-top:4px" onclick="toggleEditarPerfil()">Editar mis datos</button>
+                <form id="perfilForm" onsubmit="guardarPerfil(event)" hidden style="margin-top:14px;text-align:left">
+                    <div class="form-row">
+                        <div class="form-group"><label for="perfilNombre">Nombre *</label><input type="text" class="form-control" id="perfilNombre" required></div>
+                        <div class="form-group"><label for="perfilApellido">Apellido *</label><input type="text" class="form-control" id="perfilApellido" required></div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group"><label for="perfilDni">DNI *</label><input type="text" class="form-control" id="perfilDni" inputmode="numeric" required></div>
+                        <div class="form-group"><label for="perfilTelefono">WhatsApp *</label><input type="tel" class="form-control" id="perfilTelefono" required></div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group"><label for="perfilNacimiento">Fecha de nacimiento</label><input type="date" class="form-control" id="perfilNacimiento"></div>
+                        <div class="form-group"><label for="perfilHorario">Disponibilidad</label>
+                            <select class="form-control" id="perfilHorario">
+                                <option value="Manana">Manana</option>
+                                <option value="Tarde">Tarde</option>
+                                <option value="Ninguno">Ninguno</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="modal-msg" id="perfilMsg" role="status" aria-live="polite"></div>
+                    <button type="submit" class="btn-reserva" id="btnGuardarPerfil">Guardar cambios</button>
+                </form>
                 <div class="mis-reservas">
                     <div class="mis-reservas-head">
                         <h4>Mis reservas</h4>
@@ -982,6 +1005,68 @@
         });
 
         // ---------- Cuenta ----------
+        function toggleEditarPerfil(force) {
+            const form = document.getElementById('perfilForm');
+            if (!form) return;
+            const show = (typeof force === 'boolean') ? force : form.hidden;
+            form.hidden = !show;
+            if (show && typeof suscriptorActual === 'object' && suscriptorActual) {
+                document.getElementById('perfilNombre').value = suscriptorActual.nombre || '';
+                document.getElementById('perfilApellido').value = suscriptorActual.apellido || '';
+                document.getElementById('perfilDni').value = suscriptorActual.dni || '';
+                document.getElementById('perfilTelefono').value = suscriptorActual.telefono || '';
+                // nacimiento puede venir dd/mm/yyyy o yyyy-mm-dd
+                const nac = (suscriptorActual.nacimiento || suscriptorActual.fecha_nacimiento || '').trim();
+                let iso = '';
+                if (/^\d{4}-\d{2}-\d{2}$/.test(nac)) iso = nac;
+                else {
+                    const m = nac.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+                    if (m) iso = m[3] + '-' + m[2] + '-' + m[1];
+                }
+                document.getElementById('perfilNacimiento').value = iso;
+                const hor = (suscriptorActual.horario || 'Ninguno').trim();
+                document.getElementById('perfilHorario').value = (hor === 'Mañana' || hor === 'Manana') ? 'Manana' : (hor === 'Tarde' ? 'Tarde' : 'Ninguno');
+            }
+        }
+
+        async function guardarPerfil(e) {
+            e.preventDefault();
+            const msg = document.getElementById('perfilMsg');
+            const btn = document.getElementById('btnGuardarPerfil');
+            msg.className = 'modal-msg';
+            msg.textContent = '';
+            const payload = {
+                nombre: document.getElementById('perfilNombre').value.trim(),
+                apellido: document.getElementById('perfilApellido').value.trim(),
+                dni: document.getElementById('perfilDni').value.trim(),
+                telefono: document.getElementById('perfilTelefono').value.trim(),
+                nacimiento: document.getElementById('perfilNacimiento').value,
+                horario: document.getElementById('perfilHorario').value
+            };
+            btn.disabled = true;
+            btn.innerHTML = '<span style="display:inline-block;width:16px;height:16px;border:2px solid rgba(255,255,255,.35);border-top-color:currentColor;border-radius:50%;animation:portalspin .7s linear infinite;vertical-align:middle"></span>';
+            try {
+                const res = await fetch('/portal/perfil', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) throw new Error(data.error || 'No se pudo guardar');
+                suscriptorActual = data.suscriptor;
+                renderEstadoCuenta();
+                toggleEditarPerfil(false);
+                msg.className = 'modal-msg ok';
+                msg.textContent = 'Datos actualizados.';
+            } catch (err) {
+                msg.className = 'modal-msg error';
+                msg.textContent = err.message || 'Error al guardar';
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = 'Guardar cambios';
+            }
+        }
+
         function renderEstadoCuenta() {
             if (suscriptor) {
                 headerCuentaTexto.textContent = suscriptor.nombre || 'Mi cuenta';
@@ -1386,6 +1471,7 @@
                 el.style.display = 'none';
             });
         }, 7000);
+(function(){try{var st=document.createElement('style');st.textContent='@keyframes portalspin{to{transform:rotate(360deg)}}';document.head.appendChild(st);}catch(e){}})();
 </script>
 </body>
 </html>

@@ -1392,6 +1392,48 @@ def api_admin_suscriptores():
     return jsonify(payload)
 
 
+@app.route('/api/admin/suscriptores', methods=['POST'])
+@login_required
+def api_admin_suscriptor_crear():
+    if current_user.rol != 'admin':
+        return jsonify({'success': False, 'error': 'Sin permiso'}), 403
+    data = request.get_json(silent=True) or request.form.to_dict() or {}
+    try:
+        import tfe_sheets
+        sub = tfe_sheets.registrar_suscriptor(data)
+        return jsonify({'success': True, 'suscriptor': sub})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+
+
+@app.route('/api/admin/suscriptores/<dni>', methods=['DELETE'])
+@login_required
+def api_admin_suscriptor_eliminar(dni):
+    if current_user.rol != 'admin':
+        return jsonify({'success': False, 'error': 'Sin permiso'}), 403
+    try:
+        import tfe_sheets
+        tfe_sheets.eliminar_suscriptor(dni)
+        return jsonify({'success': True})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+
+
+@app.route('/portal/perfil', methods=['POST'])
+def portal_perfil_actualizar():
+    sus = _portal_suscriptor()
+    if not sus:
+        return jsonify({'success': False, 'error': 'Inicia sesion para editar tus datos.'}), 401
+    data = _portal_payload()
+    try:
+        import tfe_sheets
+        actualizado = tfe_sheets.actualizar_suscriptor(sus.get('dni'), data)
+        session[PORTAL_SESSION_KEY] = actualizado
+        return jsonify({'success': True, 'suscriptor': actualizado})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+
+
 @app.route('/api/admin/suscriptores/<dni>/preferencial', methods=['POST'])
 @login_required
 def api_admin_suscriptor_preferencial(dni):

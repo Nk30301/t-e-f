@@ -422,12 +422,13 @@
     <!-- ==================== REGISTRADOS ==================== -->
     <div class="rc-panel" id="rcPanelClientes">
         <div class="rc-card">
-            <div class="rc-clientes-toolbar">
-                <div class="rc-search">
+            <div class="rc-clientes-toolbar" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+                <div class="rc-search" style="flex:1;min-width:220px">
                     <input type="text" id="rcBuscarCliente" autocomplete="off"
-                           placeholder="Buscar en todos los listados: nombre, DNI, teléfono…"
+                           placeholder="Buscar en todos los listados: nombre, DNI, telefono..."
                            oninput="rcRenderClientes()">
                 </div>
+                <button type="button" class="btn btn-primary" onclick="rcAbrirNuevoCliente()">+ Registrar cliente</button>
             </div>
 
             <div class="rc-habitues">
@@ -592,6 +593,35 @@
     </div>
 </div>
 
+<!-- Modal: nuevo cliente (admin) -->
+<div class="modal-overlay" id="rcModalNuevoCliente">
+    <div class="modal" style="max-width:560px">
+        <div class="modal-header">
+            <h3>Registrar cliente</h3>
+            <button class="modal-close" type="button" onclick="closeModal('rcModalNuevoCliente')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-group"><label>Nombre *</label><input type="text" id="ncNombre" class="form-control"></div>
+            <div class="form-group"><label>Apellido *</label><input type="text" id="ncApellido" class="form-control"></div>
+            <div class="form-group"><label>DNI *</label><input type="text" id="ncDni" class="form-control" inputmode="numeric"></div>
+            <div class="form-group"><label>WhatsApp *</label><input type="text" id="ncTelefono" class="form-control"></div>
+            <div class="form-group"><label>Fecha de nacimiento</label><input type="date" id="ncNacimiento" class="form-control"></div>
+            <div class="form-group"><label>Disponibilidad</label>
+                <select id="ncHorario" class="form-control">
+                    <option value="Manana">Manana</option>
+                    <option value="Tarde">Tarde</option>
+                    <option value="Ninguno">Ninguno</option>
+                </select>
+            </div>
+            <div id="ncError" style="display:none;color:#c0392b;font-size:0.9rem;margin-top:8px"></div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-outline" onclick="closeModal('rcModalNuevoCliente')">Cancelar</button>
+            <button type="button" class="btn btn-primary" id="ncGuardarBtn" onclick="rcGuardarNuevoCliente(this)">Guardar</button>
+        </div>
+    </div>
+</div>
+
 <!-- Modal: detalle de un cliente -->
 <div class="modal-overlay" id="rcModalCliente">
     <div class="modal" style="max-width:540px">
@@ -600,7 +630,8 @@
             <button class="modal-close" type="button" onclick="closeModal('rcModalCliente')">&times;</button>
         </div>
         <div class="modal-body" id="rcDetalleCliente"></div>
-        <div class="modal-footer">
+        <div class="modal-footer" style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap">
+            <button type="button" class="btn btn-danger" id="rcBtnEliminarCliente" onclick="rcEliminarClienteActual(this)">Eliminar cliente</button>
             <button type="button" class="btn btn-outline" onclick="closeModal('rcModalCliente')">Cerrar</button>
         </div>
     </div>
@@ -611,6 +642,21 @@
 
 {% block scripts %}
 <script>
+    (function(){try{var st=document.createElement('style');st.textContent='@keyframes rcspin{to{transform:rotate(360deg)}}';document.head.appendChild(st);}catch(e){}})();
+    function btnLoading(btn, loading) {
+        if (!btn) return;
+        if (loading) {
+            if (btn.dataset.loading === '1') return;
+            btn.dataset.loading = '1';
+            btn.dataset.originalHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<span style="display:inline-block;width:16px;height:16px;border:2px solid rgba(255,255,255,.35);border-top-color:currentColor;border-radius:50%;animation:rcspin .7s linear infinite;vertical-align:middle"></span>';
+        } else {
+            btn.dataset.loading = '0';
+            btn.disabled = false;
+            if (btn.dataset.originalHtml !== undefined) btn.innerHTML = btn.dataset.originalHtml;
+        }
+    }
     const RC_API_RESERVAS = '{{ url_for("api_admin_reservas") }}';
     const RC_API_CLIENTES = '{{ url_for("api_admin_suscriptores") }}';
     const RC_MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -1327,6 +1373,71 @@
                   '" target="_blank" rel="noopener">WhatsApp</a>' +
                   '</div>'
                 : '');
+    }
+
+    function rcAbrirNuevoCliente() {
+        document.getElementById('ncNombre').value = '';
+        document.getElementById('ncApellido').value = '';
+        document.getElementById('ncDni').value = '';
+        document.getElementById('ncTelefono').value = '';
+        document.getElementById('ncNacimiento').value = '';
+        document.getElementById('ncHorario').value = 'Manana';
+        const err = document.getElementById('ncError');
+        err.style.display = 'none'; err.textContent = '';
+        openModal('rcModalNuevoCliente');
+    }
+
+    async function rcGuardarNuevoCliente(btn) {
+        const payload = {
+            nombre: document.getElementById('ncNombre').value.trim(),
+            apellido: document.getElementById('ncApellido').value.trim(),
+            dni: document.getElementById('ncDni').value.trim(),
+            telefono: document.getElementById('ncTelefono').value.trim(),
+            nacimiento: document.getElementById('ncNacimiento').value,
+            horario: document.getElementById('ncHorario').value
+        };
+        const err = document.getElementById('ncError');
+        err.style.display = 'none'; err.textContent = '';
+        btnLoading(btn, true);
+        try {
+            const res = await fetch('/api/admin/suscriptores', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) throw new Error(data.error || 'No se pudo registrar');
+            closeModal('rcModalNuevoCliente');
+            rcToast('Cliente registrado');
+            await rcCargarClientes(true);
+        } catch (e) {
+            err.textContent = e.message || 'Error';
+            err.style.display = 'block';
+        } finally {
+            btnLoading(btn, false);
+        }
+    }
+
+    async function rcEliminarClienteActual(btn) {
+        const dni = String(rcDetalleDni || '').trim();
+        if (!dni) return;
+        const p = (typeof rcPersona === 'function') ? rcPersona(dni) : null;
+        const nombre = p ? ((p.nombre || '') + ' ' + (p.apellido || '')).trim() : dni;
+        if (!confirm('Eliminar al cliente ' + nombre + ' (DNI ' + dni + ')? Esta accion no se puede deshacer.')) return;
+        btnLoading(btn, true);
+        try {
+            const res = await fetch('/api/admin/suscriptores/' + encodeURIComponent(dni), { method: 'DELETE' });
+            const data = await res.json();
+            if (!res.ok || !data.success) throw new Error(data.error || 'No se pudo eliminar');
+            closeModal('rcModalCliente');
+            rcDetalleDni = null;
+            rcToast('Cliente eliminado');
+            await rcCargarClientes(true);
+        } catch (e) {
+            alert(e.message || 'Error al eliminar');
+        } finally {
+            btnLoading(btn, false);
+        }
     }
 
     function rcVerCliente(dni) {

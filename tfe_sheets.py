@@ -861,6 +861,109 @@ def login_suscriptor(nombre, dni):
     raise TfeError("No encontramos ese DNI. Registrate primero.")
 
 
+def _buscar_fila_suscriptor_por_dni(dni):
+    dni = _solo_digitos(dni)
+    rows = _values(TAB_SUSCRIPTORES, "A1:Z2000")
+    if not rows:
+        return None, None
+    header_row = [str(c).strip() for c in rows[0]]
+    index = {}
+    for i, name in enumerate(header_row):
+        index.setdefault(_norm(name), i)
+    pos_dni = index.get(_norm("DNI"))
+    if pos_dni is None:
+        return None, header_row
+    for offset, row in enumerate(rows[1:], start=2):
+        if not any(str(c).strip() for c in row):
+            continue
+        valor = row[pos_dni] if pos_dni < len(row) else ""
+        if _solo_digitos(valor) == dni:
+            return offset, header_row
+    return None, header_row
+
+
+def actualizar_suscriptor(dni_original, data):
+    # Actualiza los datos de un suscriptor identificado por su DNI original.
+    dni_original = _solo_digitos(dni_original)
+    if not dni_original:
+        raise TfeError("DNI original invalido.")
+
+    nombre = _limpiar_texto(data.get("nombre"), 60)
+    apellido = _limpiar_texto(data.get("apellido"), 60)
+    dni = _solo_digitos(data.get("dni"))
+    telefono = _limpiar_texto(data.get("telefono"), 30)
+    horario = _limpiar_texto(data.get("horario"), 20).capitalize()
+    nacimiento = _fecha_nacimiento_normalizada(
+        data.get("nacimiento") or data.get("fecha_nacimiento")
+    )
+
+    if len(nombre) < 2:
+        raise TfeError("Ingresa tu nombre.")
+    if len(apellido) < 2:
+        raise TfeError("Ingresa tu apellido.")
+    if not (6 <= len(dni) <= 9):
+        raise TfeError("El DNI debe tener entre 6 y 9 numeros.")
+    if len(_solo_digitos(telefono)) < 6:
+        raise TfeError("Ingresa un numero de WhatsApp valido.")
+    if horario not in HORARIOS_TRABAJO:
+        raise TfeError("Indica si trabajas de manana, de tarde o ninguno.")
+
+    fila, _ = _buscar_fila_suscriptor_por_dni(dni_original)
+    if not fila:
+        raise TfeError("No encontramos ese suscriptor para actualizar.")
+
+    if dni != dni_original:
+        otra_fila, _ = _buscar_fila_suscriptor_por_dni(dni)
+        if otra_fila and otra_fila != fila:
+            raise TfeError("Ya existe otro suscriptor registrado con ese DNI.")
+
+    _ensure_headers(TAB_SUSCRIPTORES, SUSCRIPTORES_HEADERS)
+    _actualizar_celdas(TAB_SUSCRIPTORES, fila, {
+        "Nombre": nombre,
+        "Apellido": apellido,
+        "DNI": dni,
+        "Fecha de nacimiento": nacimiento,
+        "WhatsApp": telefono,
+        "Horario de trabajo": horario,
+    })
+    _cache_clear(TAB_SUSCRIPTORES)
+    return {
+        "nombre": nombre,
+        "apellido": apellido,
+        "dni": dni,
+        "telefono": telefono,
+        "horario": horario,
+        "nacimiento": nacimiento,
+        "fecha_nacimiento": nacimiento,
+    }
+
+
+def eliminar_suscriptor(dni):
+    # Elimina (borra la fila) de un suscriptor por DNI.
+    dni = _solo_digitos(dni)
+    fila, _ = _buscar_fila_suscriptor_por_dni(dni)
+    if not fila:
+        raise TfeError("No encontramos ese suscriptor.")
+    gid = _sheet_gid(TAB_SUSCRIPTORES)
+    body = {
+        "requests": [
+            {
+                "deleteDimension": {
+                    "range": {
+                        "sheetId": gid,
+                        "dimension": "ROWS",
+                        "startIndex": fila - 1,
+                        "endIndex": fila,
+                    }
+                }
+            }
+        ]
+    }
+    _request("POST", ":batchUpdate", json=body)
+    _cache_clear(TAB_SUSCRIPTORES)
+    return {"success": True}
+
+
 def _cumple_en_anio(nacimiento, anio):
     """Fecha del cumpleaños en un año; el 29/02 pasa al 01/03 si no es bisiesto."""
     try:
