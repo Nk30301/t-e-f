@@ -2905,28 +2905,79 @@ def cancelar_reserva(reserva_id):
 @login_required
 def get_notificaciones():
     notifs = Notificacion.query.filter_by(usuario_id=current_user.id).order_by(Notificacion.created_at.desc()).limit(50).all()
-    return jsonify([{
+    result = [{
         'id': n.id, 'titulo': n.titulo, 'mensaje': n.mensaje,
         'leida': n.leida, 'tipo': n.tipo,
         'fecha': n.created_at.strftime('%d/%m %H:%M')
-    } for n in notifs])
+    } for n in notifs]
 
-@app.route('/api/notificacion/<int:notif_id>/leer', methods=['POST'])
+    # Reservas nuevas desde Google Sheets (cubre reservas hechas en Render/portal)
+    try:
+        import tfe_sheets
+        nuevas = tfe_sheets.listar_reservas(use_cache=False, only_unread=True)
+        vistos = set()
+        for r in nuevas:
+            row = r.get('_row')
+            if not row or row in vistos:
+                continue
+            vistos.add(row)
+            nombre = (str(r.get('Nombre','') or '') + ' ' + str(r.get('Apellido','') or '')).strip()
+            fecha = str(r.get('Fecha de la reserva','') or '')
+            hora = str(r.get('Hora de la reserva','') or '')
+            personas = str(r.get('Cantidad de personas','') or '')
+            mensaje = f"{nombre} - {fecha} {hora} - {personas} personas".strip(' -')
+            # evitar duplicado si ya hay notif local con mismo mensaje
+            if any((x.get('tipo') == 'reserva' and x.get('mensaje') == mensaje) for x in result):
+                continue
+            result.insert(0, {
+                'id': f"sheetres-{row}",
+                'titulo': 'Nueva reserva (portal)',
+                'mensaje': mensaje,
+                'leida': False,
+                'tipo': 'reserva_sheet',
+                'fecha': fecha or 'Ahora'
+            })
+    except Exception:
+        pass
+
+    return jsonify(result)
+
+@app.route('/api/notificacion/<notif_id>/leer', methods=['POST'])
 @login_required
 def marcar_leida(notif_id):
-    notif = db.session.get(Notificacion, notif_id)
+    # notificacion sintetica de reserva en Sheets
+    if isinstance(notif_id, str) and notif_id.startswith('sheetres-'):
+        try:
+            import tfe_sheets
+            row = int(notif_id.split('-', 1)[1])
+            tfe_sheets.marcar_reserva_leida(row)
+            return jsonify({'success': True})
+        except Exception as e:
+            return jsonify({'success': False, 'error': str(e)}), 400
+    try:
+        nid = int(notif_id)
+    except Exception:
+        return jsonify({'success': False}), 404
+    notif = db.session.get(Notificacion, nid)
     if notif:
         notif.leida = True
         db.session.commit()
         return jsonify({'success': True})
     return jsonify({'success': False}), 404
 
+
 @app.route('/api/notificaciones/leer-todas', methods=['POST'])
 @login_required
 def marcar_todas_leidas():
     Notificacion.query.filter_by(usuario_id=current_user.id, leida=False).update({'leida': True})
     db.session.commit()
+    try:
+        import tfe_sheets
+        tfe_sheets.marcar_todas_las_reservas_leidas()
+    except Exception:
+        pass
     return jsonify({'success': True})
+
 
 # ==================== PORTAL CLIENTES ====================
 

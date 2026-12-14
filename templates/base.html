@@ -339,7 +339,7 @@
             updateNotifBadge();
             // Las reservas llegan a la planilla en tiempo real: refrescamos el
             // contador para que aparezcan sin recargar la página.
-            setInterval(updateNotifBadge, 45000);
+            setInterval(updateNotifBadge, 15000);
         }
 
         {% if current_user.rol == 'admin' %}
