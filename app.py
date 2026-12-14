@@ -2924,6 +2924,7 @@ def cancelar_reserva(reserva_id):
     return jsonify({'success': False}), 404
 
 # ==================== EMAIL ====================
+print('[TFE] build con notificaciones por mail activo', flush=True)
 
 def _enviar_mail_notificacion(asunto, cuerpo):
     # Envia un mail de notificacion. No rompe el flujo si falla o no esta configurado.
@@ -2935,7 +2936,7 @@ def _enviar_mail_notificacion(asunto, cuerpo):
     remitente = (os.environ.get('TFE_SMTP_FROM') or user or destino).strip()
 
     if not user or not password:
-        print('[MAIL] omitido (falta TFE_SMTP_USER/TFE_SMTP_PASS)')
+        print('[MAIL] omitido (falta TFE_SMTP_USER/TFE_SMTP_PASS)', flush=True)
         return False
 
     try:
@@ -2957,10 +2958,10 @@ def _enviar_mail_notificacion(asunto, cuerpo):
                 smtp.starttls()
                 smtp.login(user, password)
                 smtp.send_message(msg)
-        print(f'[MAIL] enviado a {destino}: {asunto}')
+        print(f'[MAIL] enviado a {destino}: {asunto}', flush=True)
         return True
     except Exception as e:
-        print(f'[MAIL] error: {e}')
+        print(f'[MAIL] error: {e}', flush=True)
         return False
 
 
