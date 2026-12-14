@@ -2595,16 +2595,16 @@ def _qr_portal_estetico(data, logo_path=None, nombre_negocio=''):
             logo = None
 
     if logo:
-        # placa blanca generosa para que el logo se vea super definido
-        max_logo_w = int(qr_w * 0.30)
-        max_logo_h = int(qr_h * 0.30)
+        # Logo grande y legible en el centro (sin tapar demasiado para mantener escaneo)
+        max_logo_w = int(qr_w * 0.34)
+        max_logo_h = int(qr_h * 0.34)
         logo.thumbnail((max_logo_w, max_logo_h), Image.LANCZOS)
-        pad = 18
+        pad = 12
         plaque_w = logo.size[0] + pad * 2
         plaque_h = logo.size[1] + pad * 2
         plaque = Image.new('RGBA', (plaque_w, plaque_h), (255, 255, 255, 255))
         pd = ImageDraw.Draw(plaque)
-        pd.rounded_rectangle([0, 0, plaque_w-1, plaque_h-1], radius=16, outline=(235, 225, 215), width=2)
+        pd.rectangle([0, 0, plaque_w-1, plaque_h-1], outline=(240, 235, 230), width=1)
         lx = (plaque_w - logo.size[0]) // 2
         ly = (plaque_h - logo.size[1]) // 2
         plaque.paste(logo, (lx, ly), mask=logo)
@@ -2669,14 +2669,13 @@ def generar_qr_portal():
     if current_user.rol != 'admin':
         return jsonify({'success': False}), 403
     url = (os.environ.get('TFE_PORTAL_URL') or 'https://t-e-f.onrender.com/portal').strip()
-    sucursal = Sucursal.query.first()
-    logo_path = None
-    nombre = ''
-    if sucursal:
-        nombre = sucursal.nombre or ''
-        if sucursal.logo:
+    # Logo fijo para el QR del portal (imagen provista)
+    logo_path = os.path.join(app.root_path, 'static', 'img', 'qr_logo_portal.jpeg')
+    if not os.path.exists(logo_path):
+        sucursal = Sucursal.query.first()
+        if sucursal and sucursal.logo:
             logo_path = os.path.join(app.config['UPLOAD_FOLDER'], sucursal.logo)
-    img_base64 = _qr_portal_estetico(url, logo_path=logo_path, nombre_negocio=nombre)
+    img_base64 = _qr_portal_estetico(url, logo_path=logo_path, nombre_negocio='')
     return jsonify({'qr': f"data:image/png;base64,{img_base64}", 'url': url})
 
 # ==================== MOVIMIENTOS ====================
