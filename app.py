@@ -2941,6 +2941,7 @@ def _enviar_mail_notificacion(asunto, cuerpo):
         try:
             import json as _json
             from urllib.request import Request, urlopen
+            from urllib.error import HTTPError
             payload = _json.dumps({
                 'from': remitente or 'Time for Events <onboarding@resend.dev>',
                 'to': [destino],
@@ -2950,8 +2951,16 @@ def _enviar_mail_notificacion(asunto, cuerpo):
             req = Request('https://api.resend.com/emails', data=payload, method='POST')
             req.add_header('Authorization', f'Bearer {resend_key}')
             req.add_header('Content-Type', 'application/json')
-            with urlopen(req, timeout=20) as resp:
-                resp.read()
+            try:
+                with urlopen(req, timeout=20) as resp:
+                    resp.read()
+            except HTTPError as he:
+                detail = ''
+                try:
+                    detail = he.read().decode('utf-8', errors='ignore')
+                except Exception:
+                    pass
+                raise Exception(f'HTTP {he.code}: {detail or he.reason}')
             print(f'[MAIL] enviado (Resend) a {destino}: {asunto}', flush=True)
             return True
         except Exception as e:
