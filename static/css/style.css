@@ -834,7 +834,7 @@ body.modal-open { overflow: hidden; }
     padding: 20px;
 }
 .login-card {
-    background: var(--bg-card);
+    background: #E2D5CA;
     border-radius: var(--radius);
     padding: 40px;
     width: 100%;

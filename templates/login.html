@@ -15,7 +15,6 @@
             {% else %}
             <div class="logo-placeholder">☕</div>
             {% endif %}
-            <h1>{{ sucursal.nombre or 'Time for Events' }}</h1>
             <p class="subtitle">Sistema de Gestión</p>
             {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}
