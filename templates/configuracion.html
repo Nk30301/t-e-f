@@ -404,22 +404,24 @@
 
 <!-- QR -->
         <div class="tab-content" id="tab-qr">
-            <div class="card" style="margin-bottom:20px">
-                <div class="card-header"><h3>QR del portal online (Render)</h3></div>
-                <div class="card-body" style="text-align:center">
-                    <p class="text-muted mb-20">QR permanente para que tus clientes abran el portal. Lleva a: <strong>https://t-e-f.onrender.com/portal</strong></p>
-                    <div id="qrPortalContainer" style="margin:20px auto"></div>
-                    <button class="btn btn-primary mt-10" id="btnGenQrPortal" onclick="generarQRPortal()">Generar QR del portal</button>
-                    <button class="btn btn-success mt-10" onclick="descargarQRPortal()">Descargar QR</button>
-                </div>
-            </div>
             <div class="card">
-                <div class="card-header"><h3>QR de ingreso/salida</h3></div>
-                <div class="card-body" style="text-align:center">
-                    <p class="text-muted mb-20">Codigo QR para ingreso/salida del personal.</p>
-                    <div id="qrContainer" style="margin:20px auto"></div>
-                    <button class="btn btn-primary mt-10" onclick="generarQR()">Generar QR</button>
-                    <button class="btn btn-success mt-10" onclick="descargarQR()">Descargar QR</button>
+                <div class="card-header"><h3>Códigos QR</h3></div>
+                <div class="card-body">
+                    <p class="text-muted mb-20">QRs fijos y permanentes. Podés descargarlos e imprimirlos.</p>
+                    <div style="display:flex;gap:24px;flex-wrap:wrap;justify-content:center;align-items:flex-start">
+                        <div style="text-align:center;flex:1;min-width:260px;max-width:420px">
+                            <h4 style="margin-bottom:8px">Portal de clientes (carta online)</h4>
+                            <p class="text-muted" style="font-size:0.85rem;margin-bottom:10px">Lleva al portal para ver la carta y reservar.</p>
+                            <div id="qrPortalContainer" style="margin:10px auto;min-height:120px;display:flex;align-items:center;justify-content:center;color:var(--text-muted)">Cargando QR...</div>
+                            <button class="btn btn-success mt-10" onclick="descargarQRPortal()">Descargar QR</button>
+                        </div>
+                        <div style="text-align:center;flex:1;min-width:260px;max-width:420px">
+                            <h4 style="margin-bottom:8px">Ingreso / salida del personal</h4>
+                            <p class="text-muted" style="font-size:0.85rem;margin-bottom:10px">Para registrar asistencia del personal.</p>
+                            <div id="qrContainer" style="margin:10px auto;min-height:120px;display:flex;align-items:center;justify-content:center;color:var(--text-muted)">Cargando QR...</div>
+                            <button class="btn btn-success mt-10" onclick="descargarQR()">Descargar QR</button>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -1230,5 +1232,6 @@ document.querySelectorAll('.mesa-element').forEach(el => {
 
 
 generarQR();
+generarQRPortal();
 </script>
 {% endblock %}

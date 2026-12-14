@@ -2586,9 +2586,7 @@ def _qr_portal_estetico(data, logo_path=None, nombre_negocio=''):
     qr_img = qr.make_image(fill_color=dark, back_color="white").convert('RGBA')
     qr_w, qr_h = qr_img.size
 
-    # Placa central blanca dentro del QR para logo + nombre
-    nombre = (nombre_negocio or '').strip()
-    # preparar logo
+    # Logo grande y nítido en el centro (solo logo, sin texto)
     logo = None
     if logo_path and os.path.exists(logo_path):
         try:
@@ -2596,97 +2594,48 @@ def _qr_portal_estetico(data, logo_path=None, nombre_negocio=''):
         except Exception:
             logo = None
 
-    # tamaño de placa central (dentro del QR, no tapar demasiado)
-    max_plaque_w = int(qr_w * 0.42)
-    max_logo_h = int(qr_h * 0.20)
-    max_logo_w = int(max_plaque_w - 36)
-
-    logo_draw = None
     if logo:
+        # placa blanca generosa para que el logo se vea super definido
+        max_logo_w = int(qr_w * 0.30)
+        max_logo_h = int(qr_h * 0.30)
         logo.thumbnail((max_logo_w, max_logo_h), Image.LANCZOS)
-        logo_draw = logo
+        pad = 18
+        plaque_w = logo.size[0] + pad * 2
+        plaque_h = logo.size[1] + pad * 2
+        plaque = Image.new('RGBA', (plaque_w, plaque_h), (255, 255, 255, 255))
+        pd = ImageDraw.Draw(plaque)
+        pd.rounded_rectangle([0, 0, plaque_w-1, plaque_h-1], radius=16, outline=(235, 225, 215), width=2)
+        lx = (plaque_w - logo.size[0]) // 2
+        ly = (plaque_h - logo.size[1]) // 2
+        plaque.paste(logo, (lx, ly), mask=logo)
+        px = (qr_w - plaque_w) // 2
+        py = (qr_h - plaque_h) // 2
+        qr_img.paste(plaque, (px, py), mask=plaque)
 
-    # medir nombre
-    f_name = font(22, bold=True)
-    name_lines = []
-    if nombre:
-        # partir en 2 lineas si es largo
-        words = nombre.split()
-        line = ''
-        for w in words:
-            test = (line + ' ' + w).strip()
-            bbox = ImageDraw.Draw(Image.new('RGB',(1,1))).textbbox((0,0), test, font=f_name)
-            if bbox[2]-bbox[0] <= max_plaque_w - 24 and line:
-                line = test
-            elif not line:
-                line = test
-            else:
-                name_lines.append(line)
-                line = w
-        if line:
-            name_lines.append(line)
-    if not name_lines and nombre:
-        name_lines = [nombre]
+    # Tarjeta exterior con texto (sin URL)
+    margin_x = 44
+    top = 40
+    bottom = 28
+    W = qr_w + margin_x * 2
+    # medir textos
+    f_title = font(28, bold=True)
+    f_sub = font(16, bold=False)
+    dummy = ImageDraw.Draw(Image.new('RGB', (1, 1)))
+    title = "ESCANEA Y DESCUBRE"
+    sub = "NUESTRA CARTA DIGITAL"
+    bb1 = dummy.textbbox((0, 0), title, font=f_title)
+    bb2 = dummy.textbbox((0, 0), sub, font=f_sub)
+    title_h = bb1[3]-bb1[1]
+    sub_h = bb2[3]-bb2[1]
+    header_h = top + title_h + 10 + sub_h + 26
+    H = header_h + qr_h + bottom + 20
 
-    # calcular alto de placa
-    text_h = 0
-    line_heights = []
-    dummy = ImageDraw.Draw(Image.new('RGB',(1,1)))
-    for ln in name_lines:
-        bb = dummy.textbbox((0,0), ln, font=f_name)
-        lh = bb[3]-bb[1]
-        line_heights.append(lh)
-        text_h += lh + 4
-    if text_h > 0:
-        text_h += 6
-
-    logo_h = logo_draw.size[1] if logo_draw else 0
-    logo_w = logo_draw.size[0] if logo_draw else 0
-    plaque_w = max_plaque_w
-    plaque_h = 20 + logo_h + (10 if logo_draw and name_lines else 0) + text_h + 20
-    plaque_w = max(plaque_w, logo_w + 36)
-    # limitar para no romper escaneo
-    plaque_w = min(plaque_w, int(qr_w * 0.46))
-    plaque_h = min(plaque_h, int(qr_h * 0.46))
-
-    # recomponer si se limitó: reducir logo si hace falta
-    if logo_draw and (logo_h + text_h + 40) > plaque_h:
-        new_logo_h = max(30, plaque_h - text_h - 40)
-        ratio = new_logo_h / float(logo_draw.size[1])
-        logo_draw = logo_draw.resize((max(1,int(logo_draw.size[0]*ratio)), max(1,int(logo_draw.size[1]*ratio))), Image.LANCZOS)
-        logo_h = logo_draw.size[1]
-        logo_w = logo_draw.size[0]
-
-    plaque = Image.new('RGBA', (plaque_w, plaque_h), (255,255,255,255))
-    pd = ImageDraw.Draw(plaque)
-    # borde suave
-    pd.rounded_rectangle([0,0,plaque_w-1,plaque_h-1], radius=14, outline=(230, 215, 200), width=2)
-
-    cur_y = (plaque_h - (logo_h + (10 if logo_draw and name_lines else 0) + text_h)) // 2
-    if logo_draw:
-        lx = (plaque_w - logo_draw.size[0]) // 2
-        plaque.paste(logo_draw, (lx, cur_y), mask=logo_draw)
-        cur_y += logo_draw.size[1] + (10 if name_lines else 0)
-
-    for i, ln in enumerate(name_lines):
-        bb = pd.textbbox((0,0), ln, font=f_name)
-        tw = bb[2]-bb[0]
-        pd.text(((plaque_w - tw)//2, cur_y), ln, fill=dark, font=f_name)
-        cur_y += line_heights[i] + 4
-
-    # pegar placa en centro del QR
-    px = (qr_w - plaque_w) // 2
-    py = (qr_h - plaque_h) // 2
-    qr_img.paste(plaque, (px, py), mask=plaque)
-
-    # tarjeta exterior simple (sin URL)
-    margin = 36
-    W = qr_w + margin*2
-    H = qr_h + margin*2
     canvas = Image.new('RGB', (W, H), cream)
     draw = ImageDraw.Draw(canvas)
+
     # esquinas decorativas
-    corner_len = 36
+    accent = (139, 69, 19)
+    corner_len = 38
     corner_w = 4
     inset = 16
     draw.line([(inset, inset+corner_len), (inset, inset), (inset+corner_len, inset)], fill=accent, width=corner_w)
@@ -2694,7 +2643,19 @@ def _qr_portal_estetico(data, logo_path=None, nombre_negocio=''):
     draw.line([(inset, H-inset-corner_len), (inset, H-inset), (inset+corner_len, H-inset)], fill=accent, width=corner_w)
     draw.line([(W-inset-corner_len, H-inset), (W-inset, H-inset), (W-inset, H-inset-corner_len)], fill=accent, width=corner_w)
 
-    canvas.paste(qr_img.convert('RGB'), (margin, margin))
+    # textos
+    tw = bb1[2]-bb1[0]
+    draw.text(((W-tw)//2, top), title, fill=dark, font=f_title)
+    tw2 = bb2[2]-bb2[0]
+    draw.text(((W-tw2)//2, top + title_h + 10), sub, fill=(93, 64, 55), font=f_sub)
+
+    # QR
+    qr_x = (W - qr_w) // 2
+    qr_y = header_h
+    frame_pad = 12
+    draw.rounded_rectangle([qr_x-frame_pad, qr_y-frame_pad, qr_x+qr_w+frame_pad, qr_y+qr_h+frame_pad],
+                           radius=14, fill="white", outline=(225, 210, 198), width=2)
+    canvas.paste(qr_img.convert('RGB'), (qr_x, qr_y))
 
     buffer = io.BytesIO()
     canvas.save(buffer, format='PNG')
