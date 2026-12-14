@@ -1425,9 +1425,10 @@
     async function rcEliminarClienteActual(btn) {
         const dni = String(rcDetalleDni || '').trim();
         if (!dni) return;
-        const p = (typeof rcPersona === 'function') ? rcPersona(dni) : null;
-        const nombre = p ? ((p.nombre || '') + ' ' + (p.apellido || '')).trim() : dni;
-        if (!confirm('Eliminar al cliente ' + nombre + ' (DNI ' + dni + ')? Esta accion no se puede deshacer.')) return;
+        if (btn && btn.dataset.loading === '1') return;
+        const p = rcSuscriptores.find(function(x){return String(x.dni||'')===dni;}) || rcHabitues.find(function(x){return String(x.dni||'')===dni;});
+        const nombre = p ? ((p.nombre || '') + ' ' + (p.apellido || '')).trim() : ('DNI ' + dni);
+        if (!confirm('¿Eliminar a ' + nombre + '?\n\nSe va a borrar de la lista de clientes registrados.')) return;
         btnLoading(btn, true);
         try {
             const res = await fetch('/api/admin/suscriptores/' + encodeURIComponent(dni), { method: 'DELETE' });
