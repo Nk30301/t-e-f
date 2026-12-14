@@ -1090,14 +1090,10 @@
             if (!suscriptor) return;
             qs('cuentaAvatar').textContent = (suscriptor.nombre || '?').charAt(0).toUpperCase();
             qs('cuentaNombre').textContent = [suscriptor.nombre, suscriptor.apellido].filter(Boolean).join(' ');
-            qs('cuentaDni').textContent = 'DNI ' + (suscriptor.dni || '');
+            const dniEl = qs('cuentaDni');
+            if (dniEl) { dniEl.textContent = ''; dniEl.hidden = true; }
             const horario = qs('cuentaHorario');
-            if (suscriptor.horario) {
-                horario.textContent = 'Horario de trabajo: ' + suscriptor.horario;
-                horario.hidden = false;
-            } else {
-                horario.hidden = true;
-            }
+            if (horario) horario.hidden = true;
             const wa = qs('cuentaWhatsapp');
             const href = waHref(suscriptor.telefono);
             if (href) { wa.href = href; wa.hidden = false; }
