@@ -2931,7 +2931,7 @@ def _enviar_mail_notificacion(asunto, cuerpo):
     host = (os.environ.get('TFE_SMTP_HOST') or 'smtp.gmail.com').strip()
     port = int(os.environ.get('TFE_SMTP_PORT') or '587')
     user = (os.environ.get('TFE_SMTP_USER') or '').strip()
-    password = (os.environ.get('TFE_SMTP_PASS') or '').strip()
+    password = (os.environ.get('TFE_SMTP_PASS') or '').replace(' ', '').strip()
     remitente = (os.environ.get('TFE_SMTP_FROM') or user or destino).strip()
 
     if not user or not password:
@@ -2948,10 +2948,15 @@ def _enviar_mail_notificacion(asunto, cuerpo):
         msg['To'] = destino
         msg.set_content(cuerpo)
 
-        with smtplib.SMTP(host, port, timeout=20) as smtp:
-            smtp.starttls()
-            smtp.login(user, password)
-            smtp.send_message(msg)
+        if port == 465:
+            with smtplib.SMTP_SSL(host, port, timeout=20) as smtp:
+                smtp.login(user, password)
+                smtp.send_message(msg)
+        else:
+            with smtplib.SMTP(host, port, timeout=20) as smtp:
+                smtp.starttls()
+                smtp.login(user, password)
+                smtp.send_message(msg)
         print(f'[MAIL] enviado a {destino}: {asunto}')
         return True
     except Exception as e:
