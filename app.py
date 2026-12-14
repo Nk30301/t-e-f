@@ -1206,6 +1206,10 @@ def api_admin_reservas_crear():
     try:
         import tfe_sheets
         result = tfe_sheets.crear_reserva_admin(data)
+        try:
+            _mail_reserva_async(result if isinstance(result, dict) else data, origen='Admin')
+        except Exception:
+            pass
         return jsonify({'success': True, 'reserva': result})
     except Exception:
         try:
@@ -1234,6 +1238,13 @@ def api_admin_reservas_crear():
                               cantidad_personas=personas, notas=notas, estado=estado or 'pendiente')
             db.session.add(reserva)
             db.session.commit()
+            try:
+                _mail_reserva_async({
+                    'nombre': nombre, 'apellido': apellido, 'dni': dni, 'telefono': telefono,
+                    'fecha': fecha_txt, 'hora': hora, 'personas': personas, 'notas': notas
+                }, origen='Admin')
+            except Exception:
+                pass
             return jsonify({'success': True, 'reserva': _reserva_row_to_front(reserva)})
         except Exception as e2:
             return jsonify({'success': False, 'error': str(e2)}), 500
@@ -1401,6 +1412,10 @@ def api_admin_suscriptor_crear():
     try:
         import tfe_sheets
         sub = tfe_sheets.registrar_suscriptor(data)
+        try:
+            _mail_registro_cliente_async(sub, origen='Admin')
+        except Exception:
+            pass
         return jsonify({'success': True, 'suscriptor': sub})
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 400
@@ -2865,6 +2880,15 @@ def crear_reserva():
         db.session.add(notif)
     db.session.commit()
 
+    try:
+        _mail_reserva_async({
+            'nombre': reserva.nombre, 'apellido': reserva.apellido, 'dni': reserva.dni,
+            'telefono': reserva.telefono, 'fecha': reserva.fecha.strftime('%d/%m/%Y'),
+            'hora': reserva.hora, 'personas': reserva.cantidad_personas, 'notas': reserva.notas
+        }, origen='Admin')
+    except Exception:
+        pass
+
     return jsonify({'success': True})
 
 @app.route('/api/reservas')
@@ -2898,6 +2922,74 @@ def cancelar_reserva(reserva_id):
         db.session.commit()
         return jsonify({'success': True})
     return jsonify({'success': False}), 404
+
+# ==================== EMAIL ====================
+
+def _enviar_mail_notificacion(asunto, cuerpo):
+    # Envia un mail de notificacion. No rompe el flujo si falla o no esta configurado.
+    destino = (os.environ.get('TFE_NOTIFY_EMAIL') or 'timeforeventstfe@gmail.com').strip()
+    host = (os.environ.get('TFE_SMTP_HOST') or 'smtp.gmail.com').strip()
+    port = int(os.environ.get('TFE_SMTP_PORT') or '587')
+    user = (os.environ.get('TFE_SMTP_USER') or '').strip()
+    password = (os.environ.get('TFE_SMTP_PASS') or '').strip()
+    remitente = (os.environ.get('TFE_SMTP_FROM') or user or destino).strip()
+
+    if not user or not password:
+        print('[MAIL] omitido (falta TFE_SMTP_USER/TFE_SMTP_PASS)')
+        return False
+
+    try:
+        from email.message import EmailMessage
+        import smtplib
+
+        msg = EmailMessage()
+        msg['Subject'] = asunto
+        msg['From'] = remitente
+        msg['To'] = destino
+        msg.set_content(cuerpo)
+
+        with smtplib.SMTP(host, port, timeout=20) as smtp:
+            smtp.starttls()
+            smtp.login(user, password)
+            smtp.send_message(msg)
+        print(f'[MAIL] enviado a {destino}: {asunto}')
+        return True
+    except Exception as e:
+        print(f'[MAIL] error: {e}')
+        return False
+
+
+def _mail_reserva_async(reserva, origen='Portal'):
+    def _run():
+        nombre = (str(reserva.get('nombre','') or '') + ' ' + str(reserva.get('apellido','') or '')).strip()
+        cuerpo = (
+            f"Nueva reserva ({origen})\n\n"
+            f"Nombre: {nombre}\n"
+            f"DNI: {reserva.get('dni','')}\n"
+            f"Telefono: {reserva.get('telefono','')}\n"
+            f"Fecha: {reserva.get('fecha','')}\n"
+            f"Hora: {reserva.get('hora','')}\n"
+            f"Personas: {reserva.get('personas','')}\n"
+            f"Notas: {reserva.get('notas','')}\n"
+        )
+        _enviar_mail_notificacion(f"Nueva reserva - {nombre} {reserva.get('fecha','')} {reserva.get('hora','')}", cuerpo)
+    threading.Thread(target=_run, daemon=True).start()
+
+
+def _mail_registro_cliente_async(cliente, origen='Portal'):
+    def _run():
+        nombre = (str(cliente.get('nombre','') or '') + ' ' + str(cliente.get('apellido','') or '')).strip()
+        cuerpo = (
+            f"Nuevo cliente registrado ({origen})\n\n"
+            f"Nombre: {nombre}\n"
+            f"DNI: {cliente.get('dni','')}\n"
+            f"Telefono/WhatsApp: {cliente.get('telefono','')}\n"
+            f"Nacimiento: {cliente.get('nacimiento','') or cliente.get('fecha_nacimiento','')}\n"
+            f"Disponibilidad: {cliente.get('horario','')}\n"
+        )
+        _enviar_mail_notificacion(f"Nuevo cliente registrado - {nombre}", cuerpo)
+    threading.Thread(target=_run, daemon=True).start()
+
 
 # ==================== NOTIFICACIONES ====================
 
@@ -3217,6 +3309,10 @@ def portal_registro():
     except Exception as exc:
         return jsonify({'success': False, 'error': str(exc) or 'No se pudo crear la cuenta.'}), 400
     session[PORTAL_SESSION_KEY] = suscriptor
+    try:
+        _mail_registro_cliente_async(suscriptor, origen='Portal')
+    except Exception:
+        pass
     return jsonify({
         'success': True,
         'suscriptor': suscriptor,
@@ -3378,6 +3474,10 @@ def portal_reserva():
             }), 500
 
     _notificar_reserva_portal(reserva)
+    try:
+        _mail_reserva_async(reserva, origen='Portal')
+    except Exception:
+        pass
     return jsonify({'success': True, 'reserva': reserva})
 
 @app.route('/api/actividad-empleado/<int:empleado_id>')
