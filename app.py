@@ -2536,21 +2536,19 @@ def descargar_reporte_asistencia(empleado_id):
 
 # ==================== QR INGRESO/SALIDA ====================
 
-def _qr_con_logo(data, logo_path=None, box_size=10, border=4):
+def _qr_con_logo(data, logo_path=None, box_size=10, border=4, fill_color="black", back_color="white"):
     qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_H, box_size=box_size, border=border)
     qr.add_data(data)
     qr.make(fit=True)
-    img = qr.make_image(fill_color="black", back_color="white").convert('RGBA')
+    img = qr.make_image(fill_color=fill_color, back_color=back_color).convert('RGBA')
     if logo_path and os.path.exists(logo_path):
         try:
             from PIL import Image
             logo = Image.open(logo_path).convert('RGBA')
-            # logo en el centro (max 25% del QR)
             qr_w, qr_h = img.size
-            max_size = int(qr_w * 0.25)
+            max_size = int(qr_w * 0.22)
             logo.thumbnail((max_size, max_size), Image.LANCZOS)
-            # fondo blanco detras del logo para legibilidad
-            pad = 10
+            pad = 14
             bg = Image.new('RGBA', (logo.size[0] + pad*2, logo.size[1] + pad*2), 'white')
             pos_bg = ((qr_w - bg.size[0]) // 2, (qr_h - bg.size[1]) // 2)
             img.paste(bg, pos_bg)
@@ -2558,8 +2556,100 @@ def _qr_con_logo(data, logo_path=None, box_size=10, border=4):
             img.paste(logo, pos, mask=logo)
         except Exception:
             pass
+    return img
+
+
+def _qr_portal_estetico(data, logo_path=None):
+    from PIL import Image, ImageDraw, ImageFont
+
+    # colores del sistema (cafe)
+    dark = (62, 39, 35)       # #3E2723
+    mid = (93, 64, 55)        # #5D4037
+    accent = (139, 69, 19)    # #8B4513
+    cream = (251, 246, 241)   # crema claro
+    card = (255, 252, 248)
+
+    qr_img = _qr_con_logo(data, logo_path=logo_path, box_size=12, border=4, fill_color=dark, back_color="white")
+    qr_w, qr_h = qr_img.size
+
+    # lienzo tipo tarjeta
+    W = qr_w + 160
+    H = qr_h + 300
+    canvas = Image.new('RGB', (W, H), cream)
+    draw = ImageDraw.Draw(canvas)
+
+    # tarjeta interna
+    margin = 28
+    draw.rounded_rectangle([margin, margin, W-margin, H-margin], radius=28, fill=card, outline=(220, 200, 185), width=2)
+
+    # esquinas decorativas
+    corner_len = 42
+    corner_w = 4
+    inset = margin + 18
+    # top-left
+    draw.line([(inset, inset+corner_len), (inset, inset), (inset+corner_len, inset)], fill=accent, width=corner_w)
+    # top-right
+    draw.line([(W-inset-corner_len, inset), (W-inset, inset), (W-inset, inset+corner_len)], fill=accent, width=corner_w)
+    # bottom-left
+    draw.line([(inset, H-inset-corner_len), (inset, H-inset), (inset+corner_len, H-inset)], fill=accent, width=corner_w)
+    # bottom-right
+    draw.line([(W-inset-corner_len, H-inset), (W-inset, H-inset), (W-inset, H-inset-corner_len)], fill=accent, width=corner_w)
+
+    # fuentes
+    def font(size, bold=False):
+        candidates = [
+            "C:/Windows/Fonts/georgiab.ttf" if bold else "C:/Windows/Fonts/georgia.ttf",
+            "C:/Windows/Fonts/arialbd.ttf" if bold else "C:/Windows/Fonts/arial.ttf",
+            "C:/Windows/Fonts/segoeui.ttf",
+        ]
+        for fp in candidates:
+            try:
+                return ImageFont.truetype(fp, size)
+            except Exception:
+                pass
+        return ImageFont.load_default()
+
+    # texto superior
+    y = margin + 42
+    title = "ESCANEA Y DESCUBRE"
+    f_title = font(26, bold=True)
+    bbox = draw.textbbox((0,0), title, font=f_title)
+    tw = bbox[2]-bbox[0]
+    draw.text(((W-tw)//2, y), title, fill=dark, font=f_title)
+    y += (bbox[3]-bbox[1]) + 10
+
+    sub = "NUESTRA CARTA DIGITAL"
+    f_sub = font(16, bold=False)
+    bbox = draw.textbbox((0,0), sub, font=f_sub)
+    tw = bbox[2]-bbox[0]
+    draw.text(((W-tw)//2, y), sub, fill=mid, font=f_sub)
+    y += (bbox[3]-bbox[1]) + 28
+
+    # marco del QR
+    qr_x = (W - qr_w) // 2
+    qr_y = y
+    frame_pad = 14
+    draw.rounded_rectangle([qr_x-frame_pad, qr_y-frame_pad, qr_x+qr_w+frame_pad, qr_y+qr_h+frame_pad],
+                           radius=16, fill="white", outline=(225, 210, 198), width=2)
+    canvas.paste(qr_img.convert('RGB'), (qr_x, qr_y))
+
+    # texto inferior
+    y2 = qr_y + qr_h + frame_pad + 26
+    line = "Time for Events"
+    f_brand = font(24, bold=True)
+    bbox = draw.textbbox((0,0), line, font=f_brand)
+    tw = bbox[2]-bbox[0]
+    draw.text(((W-tw)//2, y2), line, fill=accent, font=f_brand)
+    y2 += (bbox[3]-bbox[1]) + 10
+
+    url_txt = "t-e-f.onrender.com/portal"
+    f_url = font(14, bold=False)
+    bbox = draw.textbbox((0,0), url_txt, font=f_url)
+    tw = bbox[2]-bbox[0]
+    draw.text(((W-tw)//2, y2), url_txt, fill=(120, 100, 90), font=f_url)
+
     buffer = io.BytesIO()
-    img.convert('RGB').save(buffer, format='PNG')
+    canvas.save(buffer, format='PNG', quality=95)
     buffer.seek(0)
     return base64.b64encode(buffer.getvalue()).decode()
 
@@ -2587,7 +2677,7 @@ def generar_qr_portal():
     logo_path = None
     if sucursal and sucursal.logo:
         logo_path = os.path.join(app.config['UPLOAD_FOLDER'], sucursal.logo)
-    img_base64 = _qr_con_logo(url, logo_path=logo_path)
+    img_base64 = _qr_portal_estetico(url, logo_path=logo_path)
     return jsonify({'qr': f"data:image/png;base64,{img_base64}", 'url': url})
 
 # ==================== MOVIMIENTOS ====================
