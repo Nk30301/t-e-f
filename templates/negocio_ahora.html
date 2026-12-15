@@ -645,6 +645,29 @@ function iniciarPollingActividad() {
     }, 10000);
 }
 
+function _shapePathPercent(raw) {
+    let pts = [];
+    let smooth = true;
+    try {
+        const parsed = JSON.parse(raw || 'null');
+        if (Array.isArray(parsed)) { pts = parsed; }
+        else if (parsed && typeof parsed === 'object') { pts = parsed.points || []; smooth = parsed.smooth !== false; }
+    } catch(e) { pts = []; }
+    pts = (pts || []).filter(p => p && !isNaN(Number(p.x)) && !isNaN(Number(p.y)))
+        .map(p => ({ x: Math.max(0, Math.min(100, Number(p.x))), y: Math.max(0, Math.min(100, Number(p.y))) }));
+    if (pts.length < 3) return '';
+    if (!smooth) return `polygon(${pts.map(p => `${p.x}% ${p.y}%`).join(', ')})`;
+    const n = pts.length;
+    const p = (i) => pts[(i + n) % n];
+    let d = `M ${(p(0).x + p(1).x) / 2}% ${(p(0).y + p(1).y) / 2}%`;
+    for (let i = 1; i <= n; i++) {
+        const c = p(i);
+        const m = { x: (p(i).x + p(i + 1).x) / 2, y: (p(i).y + p(i + 1).y) / 2 };
+        d += ` Q ${c.x}% ${c.y}% ${m.x}% ${m.y}%`;
+    }
+    return `path('${d} Z')`;
+}
+
 function aplicarFormaMesa(el) {
     const shape = el.querySelector('.mesa-shape');
     if (!shape) return;
@@ -660,12 +683,10 @@ function aplicarFormaMesa(el) {
     shape.style.webkitClipPath = '';
     shape.style.borderRadius = '';
     if (forma === 'personalizada') {
-        let pts = [];
-        try { pts = JSON.parse(el.dataset.formaData || '[]'); } catch(e) { pts = []; }
-        if (Array.isArray(pts) && pts.length >= 3) {
-            const poly = pts.map(p => `${Number(p.x)}% ${Number(p.y)}%`).join(', ');
-            shape.style.clipPath = `polygon(${poly})`;
-            shape.style.webkitClipPath = `polygon(${poly})`;
+        const clip = _shapePathPercent(el.dataset.formaData || '');
+        if (clip) {
+            shape.style.clipPath = clip;
+            shape.style.webkitClipPath = clip;
             shape.style.borderRadius = '0';
         }
     }
