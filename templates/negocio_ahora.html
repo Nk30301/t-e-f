@@ -29,11 +29,11 @@
 
     <div style="background:var(--bg-card);border-radius:var(--radius);border:1px solid var(--border);padding:20px;min-height:500px;position:relative" id="floorPlanLive">
         {% for m in mesas_data %}
-        <div class="mesa-element" id="mesa-{{ m.id }}" style="left:{{ m.pos_x }}px;top:{{ m.pos_y }}px;width:{{ m.ancho }}px;height:{{ m.alto }}px;min-width:{{ m.ancho }}px;min-height:{{ m.alto }}px;cursor:pointer" data-mesa-id="{{ m.id }}" data-mesa-num="{{ m.numero }}" data-mesa-nombre="{{ m.nombre }}" data-sillas='{{ m.sillas|tojson }}' data-empleado-id="{{ m.empleado_id or '' }}">
+        <div class="mesa-element" id="mesa-{{ m.id }}" style="left:{{ m.pos_x }}px;top:{{ m.pos_y }}px;width:{{ m.ancho }}px;height:{{ m.alto }}px;min-width:{{ m.ancho }}px;min-height:{{ m.alto }}px;cursor:pointer" data-mesa-id="{{ m.id }}" data-mesa-num="{{ m.numero }}" data-mesa-nombre="{{ m.nombre }}" data-sillas='{{ m.sillas|tojson }}' data-empleado-id="{{ m.empleado_id or '' }}" data-forma="{{ m.forma or 'rectangular' }}" data-forma-data='{{ (m.forma_data or "")|e }}'>
             {% for silla in m.sillas %}
-            <div class="silla" style="left:{{ silla.x + m.ancho / 2 }}px;top:{{ silla.y + m.alto / 2 }}px">{{ silla.id }}</div>
+            <div class="silla" style="left:{{ silla.x + (m.ancho / 2) }}px;top:{{ silla.y + (m.alto / 2) }}px">{{ silla.id }}</div>
             {% endfor %}
-            <div class="mesa-shape {{ m.forma }} {{ 'ocupada' if m.ocupada }}">
+            <div class="mesa-shape {{ m.forma or 'rectangular' }} {{ 'ocupada' if m.ocupada }}">
                 <span class="mesa-numero">{{ m.nombre }}</span>
                <!-- <span class="mesa-cap">{{ m.capacidad }} personas</span> -->
                 <span class="mesa-extra" id="mesa-extra-{{ m.id }}"></span>
@@ -645,6 +645,32 @@ function iniciarPollingActividad() {
     }, 10000);
 }
 
+function aplicarFormaMesa(el) {
+    const shape = el.querySelector('.mesa-shape');
+    if (!shape) return;
+    const forma = (el.dataset.forma || 'rectangular').toLowerCase();
+    const ocupada = shape.classList.contains('ocupada');
+    const lista = shape.classList.contains('mesa-lista');
+    const entregada = shape.classList.contains('mesa-entregada');
+    shape.className = 'mesa-shape ' + forma;
+    if (lista) shape.classList.add('mesa-lista');
+    else if (entregada) shape.classList.add('mesa-entregada');
+    else if (ocupada) shape.classList.add('ocupada');
+    shape.style.clipPath = '';
+    shape.style.webkitClipPath = '';
+    shape.style.borderRadius = '';
+    if (forma === 'personalizada') {
+        let pts = [];
+        try { pts = JSON.parse(el.dataset.formaData || '[]'); } catch(e) { pts = []; }
+        if (Array.isArray(pts) && pts.length >= 3) {
+            const poly = pts.map(p => `${Number(p.x)}% ${Number(p.y)}%`).join(', ');
+            shape.style.clipPath = `polygon(${poly})`;
+            shape.style.webkitClipPath = `polygon(${poly})`;
+            shape.style.borderRadius = '0';
+        }
+    }
+}
+
 async function refreshAll() {
     try {
         const res = await fetch('/api/mesas/status');
@@ -652,6 +678,8 @@ async function refreshAll() {
         data.forEach(m => {
             const el = document.getElementById('mesa-' + m.id);
             if (!el) return;
+            if (m.forma) el.dataset.forma = m.forma;
+            if (m.forma_data !== undefined) el.dataset.formaData = m.forma_data || '';
             const shape = el.querySelector('.mesa-shape');
             shape.classList.remove('ocupada', 'mesa-lista', 'mesa-entregada');
             if (m.ocupada) {
@@ -662,6 +690,7 @@ async function refreshAll() {
                     shape.classList.add('mesa-lista');
                 }
             }
+            aplicarFormaMesa(el);
             el.dataset.empleadoId = m.empleado_nombre || '';
             const extra = document.getElementById('mesa-extra-' + m.id);
             if (extra) {

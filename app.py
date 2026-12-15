@@ -167,6 +167,7 @@ class Mesa(db.Model):
     ancho = db.Column(db.Float, default=100)
     alto = db.Column(db.Float, default=100)
     forma = db.Column(db.String(20), default='rectangular')
+    forma_data = db.Column(db.Text, default='')
     activa = db.Column(db.Boolean, default=True)
     ocupada = db.Column(db.Boolean, default=False)
     mesas_unidas = db.Column(db.Text, default='[]')
@@ -554,6 +555,7 @@ def negocio_ahora():
             'ancho': mesa.ancho or 100,
             'alto': mesa.alto or 70,
             'forma': mesa.forma or 'rectangular',
+            'forma_data': mesa.forma_data or '',
             'sillas': sillas_list,
             'pedido_id': pedido.id if pedido else None,
             'empleado_nombre': empleado_nombre,
@@ -703,7 +705,11 @@ def get_mesas_status():
             'cocina_pendientes': cocina_pendientes,
             'cocina_listos': cocina_listos,
             'todos_listos': todos_listos,
-            'entregado': pedido.entregado if pedido else False
+            'entregado': pedido.entregado if pedido else False,
+            'forma': mesa.forma or 'rectangular',
+            'forma_data': mesa.forma_data or '',
+            'ancho': mesa.ancho,
+            'alto': mesa.alto,
         })
     return jsonify(result)
 
@@ -1759,6 +1765,7 @@ def guardar_layout_mesas():
                 mesa.ancho = m_data.get('ancho', 100)
                 mesa.alto = m_data.get('alto', 100)
                 mesa.forma = m_data.get('forma', 'rectangular')
+                mesa.forma_data = m_data.get('forma_data', '') or ''
                 mesa.activa = m_data.get('activa', True)
                 mesa.mesas_unidas = json.dumps(m_data.get('mesas_unidas', []))
         else:
@@ -1768,7 +1775,7 @@ def guardar_layout_mesas():
                 sillas=json.dumps(m_data.get('sillas', [])),
                 pos_x=m_data.get('pos_x', 0), pos_y=m_data.get('pos_y', 0),
                 ancho=m_data.get('ancho', 100), alto=m_data.get('alto', 100),
-                forma=m_data.get('forma', 'rectangular'), activa=True,
+                forma=m_data.get('forma', 'rectangular'), forma_data=m_data.get('forma_data', '') or '', activa=True,
                 mesas_unidas=json.dumps(m_data.get('mesas_unidas', []))
             )
             db.session.add(nueva)
@@ -3752,6 +3759,7 @@ def init_db():
             "ALTER TABLE pedido ADD COLUMN entregado BOOLEAN DEFAULT 0",
             "ALTER TABLE pedido ADD COLUMN fecha_entrega DATETIME",
             "ALTER TABLE contacto_agenda ADD COLUMN grupo_id INTEGER",
+            "ALTER TABLE mesa ADD COLUMN forma_data TEXT DEFAULT ''",
         ):
             try:
                 db.session.execute(text(_stmt))

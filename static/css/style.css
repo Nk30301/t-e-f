@@ -695,6 +695,11 @@ body.modal-open { overflow: hidden; }
     position: relative;
     overflow: hidden;
 }
+.mesa-shape.rectangular { border-radius: 16px; }
+.mesa-shape.cuadrada { border-radius: 14px; }
+.mesa-shape.circulo { border-radius: 50%; }
+.mesa-shape.ovalada { border-radius: 50%; }
+.mesa-shape.personalizada { border-radius: 16px; }
 .mesa-shape::before {
     content: '';
     position: absolute;
