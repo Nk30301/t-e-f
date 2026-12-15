@@ -645,7 +645,7 @@ function iniciarPollingActividad() {
     }, 10000);
 }
 
-function _shapePathPercent(raw) {
+function _shapeClip(raw) {
     let pts = [];
     let smooth = true;
     try {
@@ -659,13 +659,22 @@ function _shapePathPercent(raw) {
     if (!smooth) return `polygon(${pts.map(p => `${p.x}% ${p.y}%`).join(', ')})`;
     const n = pts.length;
     const p = (i) => pts[(i + n) % n];
-    let d = `M ${(p(0).x + p(1).x) / 2}% ${(p(0).y + p(1).y) / 2}%`;
-    for (let i = 1; i <= n; i++) {
-        const c = p(i);
-        const m = { x: (p(i).x + p(i + 1).x) / 2, y: (p(i).y + p(i + 1).y) / 2 };
-        d += ` Q ${c.x}% ${c.y}% ${m.x}% ${m.y}%`;
+    const out = [];
+    const steps = 10;
+    for (let i = 0; i < n; i++) {
+        const m0 = { x: (p(i).x + p(i + 1).x) / 2, y: (p(i).y + p(i + 1).y) / 2 };
+        const c  = p(i + 1);
+        const m1 = { x: (p(i + 1).x + p(i + 2).x) / 2, y: (p(i + 1).y + p(i + 2).y) / 2 };
+        for (let s = 0; s < steps; s++) {
+            const t = s / steps;
+            const it = 1 - t;
+            out.push({
+                x: +(it * it * m0.x + 2 * it * t * c.x + t * t * m1.x).toFixed(2),
+                y: +(it * it * m0.y + 2 * it * t * c.y + t * t * m1.y).toFixed(2)
+            });
+        }
     }
-    return `path('${d} Z')`;
+    return `polygon(${out.map(pt => `${pt.x}% ${pt.y}%`).join(', ')})`;
 }
 
 function aplicarFormaMesa(el) {
@@ -683,7 +692,7 @@ function aplicarFormaMesa(el) {
     shape.style.webkitClipPath = '';
     shape.style.borderRadius = '';
     if (forma === 'personalizada') {
-        const clip = _shapePathPercent(el.dataset.formaData || '');
+        const clip = _shapeClip(el.dataset.formaData || '');
         if (clip) {
             shape.style.clipPath = clip;
             shape.style.webkitClipPath = clip;
