@@ -10,7 +10,6 @@
     <div class="tab" data-tab="menu" onclick="switchTab('menu', this)">📋 Carta / Menú</div>
     <div class="tab" data-tab="mesas" onclick="switchTab('mesas', this)">🪑 Mesas</div>
     <div class="tab" data-tab="qr" onclick="switchTab('qr', this)">📱 QR</div>
-    <div class="tab" data-tab="tema" onclick="switchTab('tema', this)">🎨 Tema</div>
 </div>
 
 <!-- DATOS DEL NEGOCIO -->
@@ -157,9 +156,12 @@
 <!-- USUARIOS -->
 <div class="tab-content" id="tab-usuarios">
     <div class="card mb-20">
-        <div class="card-header">
-            <h3>Gestión de Usuarios</h3>
-            <button class="btn btn-primary btn-sm" onclick="openModal('modalNuevoUsuario')">➕ Nuevo Usuario</button>
+        <div class="card-header" style="gap:12px;align-items:flex-start;flex-wrap:wrap">
+            <div>
+                <h3 style="margin-bottom:4px">Gestión de Usuarios</h3>
+                <div class="text-muted" style="font-size:0.78rem;line-height:1.35">Nota: al blanquear una contraseña, la contraseña vuelve a <strong>123456</strong>.</div>
+            </div>
+            <button class="btn btn-primary btn-sm" onclick="openModal('modalNuevoUsuario')">+ Nuevo Usuario</button>
         </div>
         <div class="card-body">
             <div class="table-responsive">
@@ -420,25 +422,6 @@
             </div>
         </div>
 
-<!-- TEMA -->
-<div class="tab-content" id="tab-tema">
-    <div class="card">
-        <div class="card-header"><h3>Apariencia</h3></div>
-        <div class="card-body">
-            <div style="display:flex;gap:15px">
-                <div style="flex:1;padding:20px;border:2px solid var(--border);border-radius:12px;cursor:pointer;text-align:center" onclick="setTheme('light')">
-                    <div style="font-size:2rem;margin-bottom:10px">☀️</div>
-                    <strong>Modo Claro</strong>
-                </div>
-                <div style="flex:1;padding:20px;border:2px solid var(--border);border-radius:12px;cursor:pointer;text-align:center;background:#1A1210;color:#F5E6D3" onclick="setTheme('dark')">
-                    <div style="font-size:2rem;margin-bottom:10px">🌙</div>
-                    <strong>Modo Oscuro</strong>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-
 <!-- MODALS -->
 <div class="modal-overlay" id="modalEmpleado">
     <div class="modal">
@@ -446,8 +429,8 @@
         <div class="modal-body">
             <input type="hidden" id="empEditId">
             <div class="form-row">
-                <div class="form-group"><label>Nombre *</label><input type="text" class="form-control" id="empNombre"></div>
-                <div class="form-group"><label>Apellido *</label><input type="text" class="form-control" id="empApellido"></div>
+                <div class="form-group"><label>Nombre *</label><input type="text" class="form-control" id="empNombre" style="text-transform:uppercase" oninput="this.value=this.value.toUpperCase()"></div>
+                <div class="form-group"><label>Apellido *</label><input type="text" class="form-control" id="empApellido" style="text-transform:uppercase" oninput="this.value=this.value.toUpperCase()"></div>
             </div>
             <div class="form-row">
                 <div class="form-group"><label>DNI *</label><input type="text" class="form-control" id="empDni"></div>
@@ -458,7 +441,6 @@
                 <div class="form-group"><label>Teléfono</label><input type="text" class="form-control" id="empTelefono"></div>
             </div>
             <div class="form-group"><label>Tel. Emergencia</label><input type="text" class="form-control" id="empTelEmergencia"></div>
-            <div class="form-group"><label>Foto</label><input type="file" class="form-control" id="empFoto" accept="image/*"></div>
         </div>
         <div class="modal-footer">
             <button class="btn btn-outline" onclick="closeModal('modalEmpleado')">Cancelar</button>
@@ -553,7 +535,7 @@ function btnLoading(btn, loading) {
         if (btn.dataset.originalHtml !== undefined) btn.innerHTML = btn.dataset.originalHtml;
     }
 }
-const CONFIG_TABS = ['datos', 'empleados', 'usuarios', 'menu', 'mesas', 'qr', 'tema'];
+const CONFIG_TABS = ['datos', 'empleados', 'usuarios', 'menu', 'mesas', 'qr'];
 
 function activarTabConfig(name) {
     if (!CONFIG_TABS.includes(name)) name = 'datos';
@@ -614,8 +596,6 @@ async function guardarEmpleado(btn) {
             fd.append('cargo', payload.cargo);
             fd.append('telefono', payload.telefono);
             fd.append('telefono_emergencia', payload.telefono_emergencia);
-            const foto = document.getElementById('empFoto').files[0];
-            if (foto) fd.append('foto', foto);
             const res = await fetch('/api/empleado', { method: 'POST', body: fd });
             const data = await res.json();
             if (!data.success) { alert(data.error || 'Error'); return; }

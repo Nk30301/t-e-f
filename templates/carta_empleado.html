@@ -1,11 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Carta - Time for Events{% endblock %}
-{% block page_title %}📄 Carta del Menú{% endblock %}
+{% block page_title %}Carta del Menú{% endblock %}
 
 {% block content %}
-<div class="flex-between mb-20">
+<div class="flex-between mb-20" style="gap:12px;flex-wrap:wrap">
     <span class="font-sm text-muted">Vista interna de la carta para el equipo</span>
-    <button class="btn btn-outline btn-sm" onclick="loadCarta()">🔄 Actualizar</button>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a class="btn btn-primary btn-sm" href="/api/carta/pdf" target="_blank">Descargar carta PDF</a>
+        <button class="btn btn-outline btn-sm" onclick="loadCarta()">Actualizar</button>
+    </div>
 </div>
 
 <div id="categorias">
@@ -25,7 +28,7 @@ async function loadCarta() {
         const res = await fetch('/api/categoria');
         const data = await res.json();
         if (!data.categorias || data.categorias.length === 0) {
-            container.innerHTML = '<div class="text-center text-muted" style="padding:60px"><div style="font-size:3rem;margin-bottom:10px">📄</div>Sin categorías</div>';
+            container.innerHTML = '<div class="text-center text-muted" style="padding:60px"><div style="font-size:3rem;margin-bottom:10px">🍽️</div>Sin categorías</div>';
             return;
         }
         let html = '';

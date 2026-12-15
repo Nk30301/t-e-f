@@ -1,5 +1,6 @@
 import os
 import json
+from html import escape as html_escape
 import uuid
 import qrcode
 import io
@@ -1077,6 +1078,110 @@ def crear_usuario_directo():
 def carta_empleado():
     return render_template('carta_empleado.html')
 
+
+@app.route('/api/carta/pdf')
+@login_required
+def descargar_carta_pdf():
+    sucursal = Sucursal.query.first()
+    categorias = CategoriaProducto.query.filter_by(sucursal_id=(sucursal.id if sucursal else 1), activa=True).order_by(CategoriaProducto.orden, CategoriaProducto.nombre).all()
+
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=A4, topMargin=1.8*cm, bottomMargin=1.8*cm, leftMargin=1.8*cm, rightMargin=1.8*cm)
+    styles = getSampleStyleSheet()
+    styles.add(ParagraphStyle(name='CartaTitle', parent=styles['Title'], fontSize=24, leading=28, alignment=TA_CENTER, textColor=colors.HexColor('#3E2723'), spaceAfter=6))
+    styles.add(ParagraphStyle(name='CartaSub', parent=styles['Normal'], fontSize=10, leading=13, alignment=TA_CENTER, textColor=colors.HexColor('#6D4C41'), spaceAfter=12))
+    styles.add(ParagraphStyle(name='CatName', parent=styles['Heading2'], fontSize=14, leading=17, textColor=colors.HexColor('#8B4513'), spaceBefore=8, spaceAfter=6))
+    styles.add(ParagraphStyle(name='ProdName', parent=styles['Normal'], fontSize=10.5, leading=13, textColor=colors.HexColor('#2C1810')))
+    styles.add(ParagraphStyle(name='ProdDesc', parent=styles['Normal'], fontSize=8.8, leading=11, textColor=colors.HexColor('#6B5B55')))
+    styles.add(ParagraphStyle(name='ProdPrice', parent=styles['Normal'], fontSize=10.5, leading=13, alignment=2, textColor=colors.HexColor('#3E2723')))
+
+    elements = []
+
+    # Encabezado
+    if sucursal and sucursal.logo:
+        logo_path = os.path.join(app.config['UPLOAD_FOLDER'], sucursal.logo)
+        if os.path.exists(logo_path):
+            try:
+                elements.append(Image(logo_path, width=2.8*cm, height=2.8*cm))
+                elements.append(Spacer(1, 0.2*cm))
+            except Exception:
+                pass
+
+    nombre_negocio = (sucursal.nombre if sucursal and sucursal.nombre else 'Time for Events')
+    elements.append(Paragraph(nombre_negocio, styles['CartaTitle']))
+    subt = 'Nuestra carta'
+    detalles = []
+    if sucursal and getattr(sucursal, 'direccion', None):
+        detalles.append(str(sucursal.direccion))
+    if sucursal and getattr(sucursal, 'telefono', None):
+        detalles.append(f"Tel: {sucursal.telefono}")
+    if detalles:
+        subt = ' · '.join(detalles)
+    elements.append(Paragraph(subt, styles['CartaSub']))
+    elements.append(Table([['']], colWidths=[doc.width], style=TableStyle([
+        ('LINEBELOW', (0,0), (-1,-1), 1, colors.HexColor('#D7BFA8')),
+        ('TOPPADDING', (0,0), (-1,-1), 0),
+        ('BOTTOMPADDING', (0,0), (-1,-1), 6),
+    ])))
+    elements.append(Spacer(1, 0.2*cm))
+
+    hay_productos = False
+    for cat in categorias:
+        productos = Producto.query.filter_by(categoria_id=cat.id, activo=True).order_by(Producto.nombre).all()
+        if not productos:
+            continue
+        hay_productos = True
+        elements.append(Paragraph(str(cat.nombre or 'Categoría').upper(), styles['CatName']))
+        elements.append(Table([['']], colWidths=[doc.width], style=TableStyle([
+            ('LINEBELOW', (0,0), (-1,-1), 0.6, colors.HexColor('#E8D8C8')),
+            ('TOPPADDING', (0,0), (-1,-1), 0),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 4),
+        ])))
+
+        rows = []
+        for p in productos:
+            nombre = html_escape(str(p.nombre or ''))
+            desc = html_escape(str(p.descripcion or '')).strip()
+            if desc:
+                name_cell = [Paragraph(f"<b>{nombre}</b>", styles['ProdName']), Paragraph(desc, styles['ProdDesc'])]
+            else:
+                name_cell = [Paragraph(f"<b>{nombre}</b>", styles['ProdName'])]
+            precio = f"$ {float(p.precio or 0):,.0f}".replace(',', '.')
+            rows.append([name_cell, Paragraph(f"<b>{precio}</b>", styles['ProdPrice'])])
+
+        table = Table(rows, colWidths=[doc.width - 3.2*cm, 3.2*cm])
+        table.setStyle(TableStyle([
+            ('VALIGN', (0,0), (-1,-1), 'TOP'),
+            ('ALIGN', (1,0), (1,-1), 'RIGHT'),
+            ('LEFTPADDING', (0,0), (-1,-1), 2),
+            ('RIGHTPADDING', (0,0), (-1,-1), 2),
+            ('TOPPADDING', (0,0), (-1,-1), 5),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 5),
+            ('LINEBELOW', (0,0), (-1,-2), 0.25, colors.HexColor('#EFE6DC')),
+        ]))
+        elements.append(table)
+        elements.append(Spacer(1, 0.15*cm))
+
+    if not hay_productos:
+        elements.append(Spacer(1, 1*cm))
+        elements.append(Paragraph('No hay productos cargados en la carta por el momento.', styles['CartaSub']))
+
+    elements.append(Spacer(1, 0.5*cm))
+    fecha_txt = datetime.now().strftime('%d/%m/%Y')
+    elements.append(Paragraph(f"<i>Actualizada al {fecha_txt}</i>", ParagraphStyle('CartaFoot', parent=styles['Normal'], fontSize=8, leading=10, alignment=TA_CENTER, textColor=colors.HexColor('#8D7B72'), spaceBefore=10)))
+
+    def _footer(canvas, doc_obj):
+        canvas.saveState()
+        canvas.setFont('Helvetica', 8)
+        canvas.setFillColor(colors.HexColor('#8D7B72'))
+        canvas.drawCentredString(A4[0] / 2, 1.1*cm, f"{nombre_negocio} · Página {doc_obj.page}")
+        canvas.restoreState()
+
+    doc.build(elements, onFirstPage=_footer, onLaterPages=_footer)
+    buffer.seek(0)
+    safe_name = (nombre_negocio or 'carta').lower().replace(' ', '_')
+    return send_file(buffer, as_attachment=True, download_name=f"carta_{safe_name}.pdf", mimetype='application/pdf')
+
 # ==================== MENÚ / CARTA ====================
 
 @app.route('/api/menu')
@@ -1702,57 +1807,59 @@ def unir_mesas():
 @app.route('/api/empleado', methods=['POST'])
 @login_required
 def crear_empleado():
-    if current_user.rol != 'admin':
-        return jsonify({'success': False}), 403
-
-    data = request.form
-    nombre = data.get('nombre', '').strip()
-    apellido = data.get('apellido', '').strip()
-    dni = data.get('dni', '').strip()
+    nombre = request.form.get('nombre', '').strip().upper()
+    apellido = request.form.get('apellido', '').strip().upper()
+    dni = request.form.get('dni', '').strip()
 
     if not nombre or not apellido or not dni:
-        return jsonify({'success': False, 'error': 'Nombre, apellido y DNI son requeridos'})
+        return jsonify({'success': False, 'error': 'Nombre, apellido y DNI son obligatorios'})
 
-    existente = Empleado.query.filter_by(dni=dni).first()
-    if existente:
-        return jsonify({'success': False, 'error': 'Ya existe un empleado con ese DNI'})
+    legajo = request.form.get('legajo')
+    if legajo is not None:
+        legajo = legajo.strip() or None
+    if not legajo:
+        legajo = generar_legajo_empleado()
+    cargo = request.form.get('cargo')
+    telefono = request.form.get('telefono')
+    tel_emergencia = request.form.get('telefono_emergencia')
 
-    empleado = Empleado(
-        nombre=nombre, apellido=apellido, dni=dni,
-        telefono=data.get('telefono', ''),
-        telefono_emergencia=data.get('telefono_emergencia', ''),
-        cargo=data.get('cargo', ''),
-        legajo=data.get('legajo', ''),
-        sucursal_id=current_user.sucursal_id or 1
-    )
-
+    foto = None
     if 'foto' in request.files:
         file = request.files['foto']
-        if file.filename:
-            filename = save_upload(file)
-            if filename:
-                empleado.foto = filename
+        if file and allowed_file(file.filename):
+            filename = f"emp_{secure_filename(file.filename)}"
+            file.save(os.path.join(app.config['UPLOAD_FOLDER'], filename))
+            foto = filename
 
+    empleado = Empleado(
+        sucursal_id=1, nombre=nombre, apellido=apellido, dni=dni,
+        legajo=legajo, cargo=cargo, telefono=telefono,
+        telefono_emergencia=tel_emergencia, foto=foto
+    )
     db.session.add(empleado)
-    db.session.flush()
+    db.session.commit()
 
-    username = f"{nombre.lower().split()[0]}.{apellido.lower().split()[0]}"
-    base_username = username
+    # Crear usuario automático para el colaborador (ej: Pepito.yerro)
+    nombre_part = (nombre.split()[0] if nombre.split() else nombre).lower()
+    apellido_part = (apellido.split()[0] if apellido.split() else apellido).lower()
+    base_username = f"{nombre_part.capitalize()}.{apellido_part}" if nombre_part else apellido_part
+    username = base_username
     counter = 1
     while Usuario.query.filter_by(username=username).first():
         username = f"{base_username}{counter}"
         counter += 1
 
     usuario = Usuario(username=username, rol='empleado', must_change_password=True,
-                      sucursal_id=current_user.sucursal_id or 1)
+                      empleado=empleado, sucursal_id=1)
     usuario.set_password('123456')
     db.session.add(usuario)
-    db.session.flush()
+    db.session.commit()
 
     empleado.usuario_id = usuario.id
     db.session.commit()
 
     return jsonify({'success': True, 'username': username})
+
 
 @app.route('/api/empleado/<int:empleado_id>', methods=['DELETE'])
 @login_required
@@ -1780,8 +1887,8 @@ def actualizar_empleado(empleado_id):
     if empleado is None:
         return jsonify({'success': False}), 404
     data = request.json
-    nombre = str(data.get('nombre') or '').strip()
-    apellido = str(data.get('apellido') or '').strip()
+    nombre = str(data.get('nombre') or '').strip().upper()
+    apellido = str(data.get('apellido') or '').strip().upper()
     dni = str(data.get('dni') or '').strip()
     if not nombre or not apellido or not dni:
         return jsonify({'success': False, 'error': 'Nombre, apellido y DNI son requeridos'}), 400
