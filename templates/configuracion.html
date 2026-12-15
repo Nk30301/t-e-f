@@ -403,8 +403,10 @@
                     <div class="form-group" id="customShapeBox" style="display:none">
                         <label>Diseño manual de la mesa</label>
                         <div class="text-muted" style="font-size:0.78rem;margin-bottom:8px">Hacé clic para marcar puntos. La forma se suaviza automáticamente (curvas), ideal para mesas irregulares (ej. tipo guitarra). Podés hacerla simétrica/proporcional.</div>
-                        <div id="shapeCanvasWrap" style="position:relative;width:100%;max-width:260px;aspect-ratio:1/1;border:1px dashed var(--border);border-radius:10px;background:rgba(255,255,255,0.35);overflow:hidden;touch-action:none">
+                        <div id="shapeCanvasWrap" style="position:relative;width:100%;max-width:260px;aspect-ratio:1/1;border:1px dashed var(--border);border-radius:10px;background:rgba(255,255,255,0.35);overflow:hidden;touch-action:none;cursor:crosshair">
                             <svg id="shapeSvg" viewBox="0 0 100 100" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%">
+                                <line id="shapeGuideH" x1="0" y1="50" x2="100" y2="50" stroke="rgba(122,74,46,0.45)" stroke-width="0.6" stroke-dasharray="1.5 1.2" vector-effect="non-scaling-stroke" style="display:none"></line>
+                                <line id="shapeGuideV" x1="50" y1="0" x2="50" y2="100" stroke="rgba(122,74,46,0.45)" stroke-width="0.6" stroke-dasharray="1.5 1.2" vector-effect="non-scaling-stroke" style="display:none"></line>
                                 <path id="shapePoly" d="" fill="rgba(122,74,46,0.22)" stroke="#7A4A2E" stroke-width="1.2"></path>
                             </svg>
                             <div id="shapePointsLayer" style="position:absolute;inset:0"></div>
@@ -1188,16 +1190,40 @@ function setShapePointsFromEl(el) {
     renderShapeEditor();
 }
 
-function addShapePointFromEvent(ev) {
+function _shapePosFromEvent(ev) {
     const wrap = document.getElementById('shapeCanvasWrap');
-    if (!wrap) return;
+    if (!wrap) return null;
     const rect = wrap.getBoundingClientRect();
-    const clientX = ev.touches ? ev.touches[0].clientX : ev.clientX;
-    const clientY = ev.touches ? ev.touches[0].clientY : ev.clientY;
+    const touch = (ev.touches && ev.touches[0]) || (ev.changedTouches && ev.changedTouches[0]) || null;
+    const clientX = touch ? touch.clientX : ev.clientX;
+    const clientY = touch ? touch.clientY : ev.clientY;
+    if (clientX == null || clientY == null) return null;
     const x = Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
     const y = Math.max(0, Math.min(100, ((clientY - rect.top) / rect.height) * 100));
-    shapePoints.push({ x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 });
+    return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
+}
+
+function updateShapeGuides(pos, show) {
+    const h = document.getElementById('shapeGuideH');
+    const v = document.getElementById('shapeGuideV');
+    if (!h || !v) return;
+    if (!show || !pos) {
+        h.style.display = 'none';
+        v.style.display = 'none';
+        return;
+    }
+    h.setAttribute('y1', pos.y); h.setAttribute('y2', pos.y);
+    v.setAttribute('x1', pos.x); v.setAttribute('x2', pos.x);
+    h.style.display = '';
+    v.style.display = '';
+}
+
+function addShapePointFromEvent(ev) {
+    const pos = _shapePosFromEvent(ev);
+    if (!pos) return;
+    shapePoints.push({ x: pos.x, y: pos.y });
     renderShapeEditor();
+    updateShapeGuides(pos, true);
 }
 
 function undoShapePoint() {
@@ -1538,7 +1564,11 @@ document.querySelectorAll('.mesa-element').forEach(el => {
 const shapeCanvasWrap = document.getElementById('shapeCanvasWrap');
 if (shapeCanvasWrap) {
     shapeCanvasWrap.addEventListener('click', addShapePointFromEvent);
-    shapeCanvasWrap.addEventListener('touchstart', function(e){ e.preventDefault(); addShapePointFromEvent(e); }, {passive:false});
+    shapeCanvasWrap.addEventListener('mousemove', function(e){ updateShapeGuides(_shapePosFromEvent(e), true); });
+    shapeCanvasWrap.addEventListener('mouseleave', function(){ updateShapeGuides(null, false); });
+    shapeCanvasWrap.addEventListener('touchstart', function(e){ e.preventDefault(); const pos=_shapePosFromEvent(e); updateShapeGuides(pos,true); addShapePointFromEvent(e); }, {passive:false});
+    shapeCanvasWrap.addEventListener('touchmove', function(e){ e.preventDefault(); updateShapeGuides(_shapePosFromEvent(e), true); }, {passive:false});
+    shapeCanvasWrap.addEventListener('touchend', function(){ updateShapeGuides(null, false); });
 }
 
 
