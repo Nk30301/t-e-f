@@ -271,9 +271,15 @@
     </div>
 
     <div class="card">
-        <div class="card-header">
-            <h3>Productos</h3>
-            <button class="btn btn-primary btn-sm" onclick="abrirModalProducto()">➕ Nuevo Producto</button>
+        <div class="card-header" style="gap:12px;align-items:flex-start;flex-wrap:wrap">
+            <div>
+                <h3 style="margin-bottom:4px">Productos</h3>
+                <div class="text-muted" style="font-size:0.78rem;line-height:1.35">Descargá un PDF profesional de la carta actual.</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <a class="btn btn-success btn-sm" href="/api/carta/pdf" target="_blank">Descargar carta PDF</a>
+                <button class="btn btn-primary btn-sm" onclick="abrirModalProducto()">+ Nuevo Producto</button>
+            </div>
         </div>
         <div class="card-body">
             <div class="table-responsive">
