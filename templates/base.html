@@ -17,11 +17,6 @@
                 {% else %}
                 <div class="sidebar-logo">☕</div>
                 {% endif %}
-                {% if current_user.rol != 'admin' and sucursal and sucursal.nombre %}
-                <div>
-                    <h2>{{ sucursal.nombre }}</h2>
-                </div>
-                {% endif %}
             </div>
             <nav class="sidebar-nav">
                 {% if current_user.rol == 'admin' %}

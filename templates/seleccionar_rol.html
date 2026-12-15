@@ -3,47 +3,49 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Seleccionar Área - Time for Events</title>
+    <title>Entrada - {{ sucursal.nombre if sucursal and sucursal.nombre else 'Sistema' }}</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <style>
-        .rol-page { min-height:100vh; display:flex; align-items:center; justify-content:center; background:linear-gradient(135deg, #3E2723 0%, #5D4037 50%, #8B4513 100%); }
-        .rol-card { background:var(--bg-card); border-radius:var(--radius); padding:40px; width:100%; max-width:500px; box-shadow:var(--shadow-lg); text-align:center; }
-        .rol-options { display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-top:30px; }
-        .rol-btn { padding:30px 20px; border:2px solid var(--border); border-radius:var(--radius); cursor:pointer; transition:all 0.2s; background:var(--bg-card); }
-        .rol-btn:hover { border-color:var(--primary); background:rgba(139,69,19,0.05); transform:translateY(-2px); }
-        .rol-btn .icon { font-size:2.5rem; margin-bottom:10px; }
-        .rol-btn h3 { margin:0 0 5px; color:var(--text); }
-        .rol-btn p { margin:0; font-size:0.8rem; color:var(--text-muted); }
-        .status-bar { padding:10px 20px; background:rgba(255,255,255,0.1); border-radius:8px; margin-top:20px; display:flex; align-items:center; justify-content:center; gap:8px; }
-        .status-dot { width:10px; height:10px; border-radius:50%; }
+        .rol-page { min-height:100vh; display:flex; align-items:center; justify-content:center; background:linear-gradient(135deg, #3E2723 0%, #5D4037 50%, #8B4513 100%); padding:20px; position:relative; }
+        .rol-card { background:var(--bg-card); border-radius:var(--radius); padding:40px; width:100%; max-width:460px; box-shadow:var(--shadow-lg); text-align:center; }
+        .status-bar { padding:10px 20px; background:rgba(139,69,19,0.08); border-radius:8px; margin:18px 0; display:flex; align-items:center; justify-content:center; gap:8px; }
+        .status-dot { width:10px; height:10px; border-radius:50%; background:#C62828; }
         .status-dot.trabajando { background:#2E7D32; }
-        .status-dot.no-trabajando { background:#C62828; }
+        .skip-btn { position:absolute; top:18px; right:18px; background:rgba(255,255,255,0.12); color:#f3e7df; border:1px solid rgba(255,255,255,0.25); padding:8px 14px; border-radius:8px; font-size:0.82rem; cursor:pointer; }
+        .skip-btn:hover { background:rgba(255,255,255,0.2); }
+        .entrada-input { font-size:1.1rem; text-align:center; letter-spacing:1px; }
+        .hint { font-size:0.85rem; color:var(--text-muted); margin-top:10px; }
+        .success-box { display:none; padding:16px; border-radius:10px; background:#E8F5E9; color:#2E7D32; margin-top:16px; font-weight:600; }
     </style>
 </head>
 <body>
     <div class="rol-page">
+        <button class="skip-btn" onclick="omitir()">Omitir por ahora</button>
         <div class="rol-card fade-in">
-            <div style="font-size:2.5rem;margin-bottom:10px">☕</div>
-            <h1 style="font-size:1.5rem;margin-bottom:5px">{{ current_user.empleado.nombre if current_user.empleado else current_user.username }}</h1>
-            <p class="text-muted">Seleccioná tu área de trabajo</p>
+            {% if sucursal and sucursal.logo %}
+            <div style="margin-bottom:10px"><img src="{{ url_for('uploaded_file', filename=sucursal.logo) }}" style="max-height:110px;max-width:220px;object-fit:contain"></div>
+            {% else %}
+            <div style="font-size:2.5rem;margin-bottom:10px">&#9749;</div>
+            {% endif %}
+            <h1 style="font-size:1.6rem;margin-bottom:6px">Darse entrada</h1>
+            <p class="text-muted" style="margin-bottom:0">Ingresá tu DNI para registrar tu entrada y quedar como trabajando.</p>
 
             <div class="status-bar" id="statusBar">
                 <span class="status-dot" id="statusDot"></span>
-                <span id="statusText" style="color:white;font-size:0.85rem">Verificando...</span>
+                <span id="statusText" style="color:var(--text);font-size:0.9rem">Verificando estado...</span>
             </div>
 
-            <div class="rol-options">
-                <div class="rol-btn" onclick="seleccionarRol('mesas')">
-                    <div class="icon">🍽️</div>
-                    <h3>Mesas</h3>
-                    <p>Atención al cliente, tomar pedidos</p>
+            <div id="entradaForm">
+                <div class="form-group" style="text-align:left">
+                    <label for="dniEntrada">Tu DNI</label>
+                    <input type="text" class="form-control entrada-input" id="dniEntrada" placeholder="Ingresá tu DNI" inputmode="numeric" autocomplete="off">
                 </div>
-                <div class="rol-btn" onclick="seleccionarRol('cocina')">
-                    <div class="icon">👨‍🍳</div>
-                    <h3>Cocina</h3>
-                    <p>Preparar pedidos, marcar como listos</p>
-                </div>
+                <button class="btn btn-primary btn-lg w-full" id="btnEntrada" onclick="registrarEntrada()">Registrar entrada</button>
+                <div class="hint">Si no querés registrarte ahora, podés usar “Omitir por ahora”.</div>
             </div>
+
+            <div class="success-box" id="successBox">Entrada registrada. Ya figurás como trabajando.</div>
+            <button class="btn btn-outline w-full" id="btnContinuar" style="display:none;margin-top:14px" onclick="irAlSistema()">Continuar al sistema</button>
 
             <div style="margin-top:20px">
                 <a href="{{ url_for('logout') }}" style="color:var(--text-muted);font-size:0.85rem">Cerrar sesión</a>
@@ -60,22 +62,65 @@
             const text = document.getElementById('statusText');
             if (data.trabajando) {
                 dot.className = 'status-dot trabajando';
-                text.textContent = 'En trabajo - ' + (data.hora_entrada || '');
+                text.textContent = 'Ya estás trabajando' + (data.hora_entrada ? (' (desde ' + data.hora_entrada + ')') : '');
+                document.getElementById('entradaForm').style.display = 'none';
+                document.getElementById('successBox').style.display = 'block';
+                document.getElementById('successBox').textContent = 'Ya figurás como trabajando.';
+                document.getElementById('btnContinuar').style.display = 'inline-flex';
             } else {
-                dot.className = 'status-dot no-trabajando';
-                text.textContent = 'No trabajando';
+                dot.className = 'status-dot';
+                text.textContent = 'No estás trabajando';
             }
-        } catch(e) {}
-    }
-
-    function seleccionarRol(rol) {
-        sessionStorage.setItem('rol_trabajo', rol);
-        if (rol === 'mesas') {
-            window.location.href = '{{ url_for("negocio_ahora") }}';
-        } else {
-            window.location.href = '{{ url_for("cocina") }}';
+        } catch(e) {
+            document.getElementById('statusText').textContent = 'No se pudo verificar el estado';
         }
     }
+
+    async function registrarEntrada() {
+        const dni = document.getElementById('dniEntrada').value.trim();
+        if (!dni) { alert('Ingresá tu DNI'); return; }
+        const btn = document.getElementById('btnEntrada');
+        btn.disabled = true;
+        btn.textContent = 'Registrando...';
+        try {
+            const res = await fetch('/api/asistencia/entrada', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ dni })
+            });
+            const data = await res.json();
+            if (data.success) {
+                document.getElementById('statusDot').className = 'status-dot trabajando';
+                document.getElementById('statusText').textContent = 'Trabajando (entrada ' + (data.hora || '') + ')';
+                document.getElementById('entradaForm').style.display = 'none';
+                const box = document.getElementById('successBox');
+                box.style.display = 'block';
+                box.textContent = 'Entrada registrada a las ' + (data.hora || '') + '. Ya figurás como trabajando.';
+                document.getElementById('btnContinuar').style.display = 'inline-flex';
+            } else {
+                alert(data.error || 'No se pudo registrar la entrada');
+                btn.disabled = false;
+                btn.textContent = 'Registrar entrada';
+            }
+        } catch(e) {
+            alert('Error de conexión');
+            btn.disabled = false;
+            btn.textContent = 'Registrar entrada';
+        }
+    }
+
+    function omitir() {
+        sessionStorage.setItem('tfe_omitir_entrada', '1');
+        window.location.href = '{{ url_for("negocio_ahora") }}';
+    }
+
+    function irAlSistema() {
+        window.location.href = '{{ url_for("negocio_ahora") }}';
+    }
+
+    document.getElementById('dniEntrada').addEventListener('keydown', function(e){
+        if (e.key === 'Enter') { e.preventDefault(); registrarEntrada(); }
+    });
 
     checkStatus();
     </script>
