@@ -29,10 +29,10 @@
             <div class="table-responsive">
                 <table>
                     <thead>
-                        <tr><th>Fecha</th><th>Entrada</th><th>Salida</th><th>Estado</th></tr>
+                        <tr><th>Fecha</th><th>Entrada</th><th>Salida</th><th>Horas</th><th>Estado</th></tr>
                     </thead>
                     <tbody id="asistenciaBody">
-                        <tr><td colspan="4" class="text-center text-muted">Cargando...</td></tr>
+                        <tr><td colspan="5" class="text-center text-muted">Cargando...</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -59,15 +59,19 @@ async function cargarMisAsistencias() {
 
         const body = document.getElementById('asistenciaBody');
         if (!data.asistencias || data.asistencias.length === 0) {
-            body.innerHTML = '<tr><td colspan="4" class="text-center text-muted">Sin registros de asistencia</td></tr>';
+            body.innerHTML = '<tr><td colspan="5" class="text-center text-muted">Sin registros de asistencia</td></tr>';
             return;
         }
-        body.innerHTML = data.asistencias.map(a => '<tr>' +
+        body.innerHTML = data.asistencias.map(a => {
+            const horas = (a.horas !== null && a.horas !== undefined) ? (Number(a.horas).toFixed(2) + 'h') : ((a.salida && a.salida !== '-') ? '-' : 'En curso');
+            return '<tr>' +
             '<td>' + a.fecha + '</td>' +
             '<td>' + a.entrada + '</td>' +
             '<td>' + a.salida + '</td>' +
+            '<td>' + horas + '</td>' +
             '<td><span class="badge badge-' + (a.estado === 'completo' ? 'success' : 'warning') + '">' + a.estado + '</span></td>' +
-            '</tr>').join('');
+            '</tr>';
+        }).join('');
     } catch(e) {
         document.getElementById('asistenciaBody').innerHTML = '<tr><td colspan="4" class="text-center text-danger">Error cargando datos</td></tr>';
     }

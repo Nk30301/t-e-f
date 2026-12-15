@@ -43,11 +43,13 @@
             {% set d = '%04d-%02d-%02d'|format(anio_actual, mes_actual, day) %}
             {% set hoy_str = '%04d-%02d-%02d'|format(hoy.year, hoy.month, hoy.day) %}
             {% set found = asistencias.get(emp.id, [])|selectattr('fecha', 'equalto', d)|list %}
+            {% set ns = namespace(abierta=false) %}
+            {% for f in found %}{% if f.hora_entrada and not f.hora_salida %}{% set ns.abierta = true %}{% endif %}{% endfor %}
             {% if day <= 31 %}
-            <div class="calendar-cell {{ 'hoy' if d == hoy_str else '' }} {{ 'presente' if found and found[0].hora_entrada else 'ausente' if day <= hoy.day else 'vacio' }}" onclick="clickDia('{{ d }}', {{ emp.id }}, '{{ emp.nombre }} {{ emp.apellido }}')" title="{{ d }}">
+            <div class="calendar-cell {{ 'hoy' if d == hoy_str else '' }} {{ 'presente' if found|length > 0 else ('ausente' if (anio_actual < hoy.year or (anio_actual == hoy.year and mes_actual < hoy.month) or (anio_actual == hoy.year and mes_actual == hoy.month and day <= hoy.day)) else 'vacio') }}" onclick="clickDia('{{ d }}', {{ emp.id }}, '{{ emp.nombre }} {{ emp.apellido }}')" title="{{ d }}{% if found|length > 1 %} ({{ found|length }} fichajes){% endif %}">
                 {{ day }}
-                {% if found and found[0].hora_entrada %}
-                <div class="font-sm" style="font-size:0.6rem;margin-top:2px">{{ found[0].hora_entrada.strftime('%H:%M') }}</div>
+                {% if found|length > 0 and found[0].hora_entrada %}
+                <div class="font-sm" style="font-size:0.6rem;margin-top:2px">{{ found[0].hora_entrada }}{% if found|length > 1 %} +{{ found|length - 1 }}{% endif %}{% if ns.abierta %} •{% endif %}</div>
                 {% endif %}
             </div>
             {% endif %}
@@ -93,7 +95,7 @@
             </div>
             <div class="table-responsive">
                 <table>
-                    <thead><tr><th>Fecha</th><th>Entrada</th><th>Salida</th><th>Estado</th></tr></thead>
+                    <thead><tr><th>Fecha</th><th>Entrada</th><th>Salida</th><th>Horas</th><th>Estado</th></tr></thead>
                     <tbody id="detalleBody"></tbody>
                 </table>
             </div>
@@ -175,17 +177,20 @@ async function cargarDetalle(empId) {
     const data = await res.json();
     const body = document.getElementById('detalleBody');
     if (data.length === 0) {
-        body.innerHTML = '<tr><td colspan="4" class="text-center text-muted">Sin registros</td></tr>';
+        body.innerHTML = '<tr><td colspan="5" class="text-center text-muted">Sin registros</td></tr>';
         return;
     }
-    body.innerHTML = data.map(a => `
+    body.innerHTML = data.map(a => {
+        const horas = (a.horas !== null && a.horas !== undefined) ? (Number(a.horas).toFixed(2) + 'h') : (a.salida && a.salida !== '-' ? '-' : 'En curso');
+        return `
         <tr>
             <td>${a.fecha}</td>
             <td>${a.entrada}</td>
             <td>${a.salida}</td>
+            <td>${horas}</td>
             <td><span class="badge badge-${a.estado === 'completo' ? 'success' : 'warning'}">${a.estado}</span></td>
-        </tr>
-    `).join('');
+        </tr>`;
+    }).join('');
 }
 
 document.getElementById('filterDesde')?.addEventListener('change', () => { if(currentEmpId) cargarDetalle(currentEmpId); });

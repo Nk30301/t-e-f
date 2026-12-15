@@ -2268,16 +2268,16 @@ def asistencia():
 @app.route('/api/asistencia/entrada', methods=['POST'])
 @login_required
 def registrar_entrada():
-    data = request.json
-    dni = data.get('dni')
+    data = request.json or {}
+    dni = (data.get('dni') or '').strip()
     empleado = Empleado.query.filter_by(dni=dni, activo=True).first()
     if not empleado:
         return jsonify({'success': False, 'error': 'Empleado no encontrado'})
 
     hoy = date.today()
-    existente = Asistencia.query.filter_by(empleado_id=empleado.id, fecha=hoy).first()
-    if existente and existente.hora_entrada:
-        return jsonify({'success': False, 'error': 'Ya registró entrada hoy'})
+    abierta = Asistencia.query.filter_by(empleado_id=empleado.id, fecha=hoy, hora_salida=None).filter(Asistencia.hora_entrada.isnot(None)).first()
+    if abierta:
+        return jsonify({'success': False, 'error': 'Ya tenés una entrada abierta. Marcá la salida antes de volver a entrar.'})
 
     asistencia = Asistencia(empleado_id=empleado.id, fecha=hoy, hora_entrada=datetime.now(), estado='presente')
     db.session.add(asistencia)
@@ -2290,21 +2290,21 @@ def registrar_entrada():
     return jsonify({'success': True, 'empleado': f"{empleado.nombre} {empleado.apellido}",
                     'hora': datetime.now().strftime('%H:%M:%S')})
 
+
 @app.route('/api/asistencia/salida', methods=['POST'])
 @login_required
 def registrar_salida():
-    data = request.json
-    dni = data.get('dni')
+    data = request.json or {}
+    dni = (data.get('dni') or '').strip()
     empleado = Empleado.query.filter_by(dni=dni, activo=True).first()
     if not empleado:
         return jsonify({'success': False, 'error': 'Empleado no encontrado'})
 
     hoy = date.today()
-    asistencia = Asistencia.query.filter_by(empleado_id=empleado.id, fecha=hoy).first()
+    # cerrar el intervalo abierto (entrada sin salida) del día; si hay varios, el más reciente
+    asistencia = Asistencia.query.filter_by(empleado_id=empleado.id, fecha=hoy, hora_salida=None).filter(Asistencia.hora_entrada.isnot(None)).order_by(Asistencia.hora_entrada.desc()).first()
     if not asistencia:
-        return jsonify({'success': False, 'error': 'No tiene registro de entrada hoy'})
-    if asistencia.hora_salida:
-        return jsonify({'success': False, 'error': 'Ya registró salida hoy'})
+        return jsonify({'success': False, 'error': 'No tenés una entrada abierta hoy. Marcá la entrada primero.'})
 
     asistencia.hora_salida = datetime.now()
     asistencia.estado = 'completo'
@@ -2317,23 +2317,19 @@ def registrar_salida():
     return jsonify({'success': True, 'empleado': f"{empleado.nombre} {empleado.apellido}",
                     'hora': datetime.now().strftime('%H:%M:%S')})
 
+
 @app.route('/api/asistencia/estado')
 @login_required
 def get_estado_asistencia():
     if not current_user.empleado:
         return jsonify({'trabajando': False, 'empleado': None})
     hoy = date.today()
-    asistencia = Asistencia.query.filter_by(empleado_id=current_user.empleado.id, fecha=hoy).first()
-    trabajando = False
-    hora_entrada = None
-    hora_salida = None
-    if asistencia:
-        if asistencia.hora_entrada and not asistencia.hora_salida:
-            trabajando = True
-        if asistencia.hora_entrada:
-            hora_entrada = asistencia.hora_entrada.strftime('%H:%M')
-        if asistencia.hora_salida:
-            hora_salida = asistencia.hora_salida.strftime('%H:%M')
+    # intervalo abierto = trabajando
+    abierta = Asistencia.query.filter_by(empleado_id=current_user.empleado.id, fecha=hoy, hora_salida=None).filter(Asistencia.hora_entrada.isnot(None)).order_by(Asistencia.hora_entrada.desc()).first()
+    ultima = Asistencia.query.filter_by(empleado_id=current_user.empleado.id, fecha=hoy).order_by(Asistencia.id.desc()).first()
+    trabajando = abierta is not None
+    hora_entrada = abierta.hora_entrada.strftime('%H:%M') if abierta and abierta.hora_entrada else (ultima.hora_entrada.strftime('%H:%M') if ultima and ultima.hora_entrada else None)
+    hora_salida = None if trabajando else (ultima.hora_salida.strftime('%H:%M') if ultima and ultima.hora_salida else None)
     return jsonify({
         'trabajando': trabajando,
         'empleado_id': current_user.empleado.id,
@@ -2342,6 +2338,7 @@ def get_estado_asistencia():
         'hora_entrada': hora_entrada,
         'hora_salida': hora_salida
     })
+
 
 @app.route('/api/asistencia/empleados-activos')
 @login_required
@@ -2369,20 +2366,31 @@ def get_empleados_activos():
 def get_asistencia_empleado(empleado_id):
     desde = request.args.get('desde')
     hasta = request.args.get('hasta')
+    fecha = request.args.get('fecha')
 
     query = Asistencia.query.filter_by(empleado_id=empleado_id)
+    if fecha:
+        query = query.filter(Asistencia.fecha == fecha)
     if desde:
         query = query.filter(Asistencia.fecha >= desde)
     if hasta:
         query = query.filter(Asistencia.fecha <= hasta)
+    asistencias = query.order_by(Asistencia.fecha.desc(), Asistencia.hora_entrada.desc()).all()
 
-    asistencias = query.order_by(Asistencia.fecha.desc()).all()
-    return jsonify([{
-        'id': a.id, 'fecha': a.fecha.strftime('%d/%m/%Y'),
-        'entrada': a.hora_entrada.strftime('%H:%M') if a.hora_entrada else '-',
-        'salida': a.hora_salida.strftime('%H:%M') if a.hora_salida else '-',
-        'estado': a.estado
-    } for a in asistencias])
+    result = []
+    for a in asistencias:
+        horas = None
+        if a.hora_entrada and a.hora_salida:
+            horas = round((a.hora_salida - a.hora_entrada).total_seconds() / 3600, 2)
+        result.append({
+            'id': a.id, 'fecha': a.fecha.strftime('%d/%m/%Y'),
+            'entrada': a.hora_entrada.strftime('%H:%M') if a.hora_entrada else '-',
+            'salida': a.hora_salida.strftime('%H:%M') if a.hora_salida else '-',
+            'horas': horas,
+            'estado': a.estado
+        })
+    return jsonify(result)
+
 
 @app.route('/api/mi-asistencia')
 @login_required
@@ -2396,21 +2404,27 @@ def get_mi_asistencia():
         query = query.filter(Asistencia.fecha >= desde)
     if hasta:
         query = query.filter(Asistencia.fecha <= hasta)
-    asistencias = query.order_by(Asistencia.fecha.desc()).all()
+    asistencias = query.order_by(Asistencia.fecha.desc(), Asistencia.hora_entrada.desc()).all()
     total_horas = 0
+    items = []
     for a in asistencias:
+        horas = None
         if a.hora_entrada and a.hora_salida:
-            diff = a.hora_salida - a.hora_entrada
-            total_horas += diff.total_seconds() / 3600
-    return jsonify({
-        'asistencias': [{
+            h = (a.hora_salida - a.hora_entrada).total_seconds() / 3600
+            total_horas += h
+            horas = round(h, 2)
+        items.append({
             'id': a.id, 'fecha': a.fecha.strftime('%d/%m/%Y'),
             'entrada': a.hora_entrada.strftime('%H:%M') if a.hora_entrada else '-',
             'salida': a.hora_salida.strftime('%H:%M') if a.hora_salida else '-',
+            'horas': horas,
             'estado': a.estado
-        } for a in asistencias],
+        })
+    return jsonify({
+        'asistencias': items,
         'total_horas': round(total_horas, 1)
     })
+
 
 @app.route('/api/mi-asistencia/pdf')
 @login_required
@@ -2528,7 +2542,7 @@ def descargar_reporte_asistencia(empleado_id):
             a.estado.capitalize()
         ])
 
-    table = Table(data, colWidths=[4*cm, 3*cm, 3*cm, 3*cm])
+        table = Table(data, colWidths=[3.2*cm, 2.5*cm, 2.5*cm, 2.3*cm, 2.5*cm])
     table.setStyle(TableStyle([
         ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#8B4513')),
         ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
@@ -2536,9 +2550,11 @@ def descargar_reporte_asistencia(empleado_id):
         ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
         ('FONTSIZE', (0, 0), (-1, 0), 10),
         ('BOTTOMPADDING', (0, 0), (-1, 0), 10),
-        ('BACKGROUND', (0, 1), (-1, -1), colors.HexColor('#FFF8DC')),
+        ('BACKGROUND', (0, 1), (-1, -2), colors.HexColor('#FFF8DC')),
+        ('BACKGROUND', (0, -1), (-1, -1), colors.HexColor('#F5E6D3')),
+        ('FONTNAME', (0, -1), (-1, -1), 'Helvetica-Bold'),
         ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
-        ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#FFF8DC')]),
+        ('ROWBACKGROUNDS', (0, 1), (-1, -2), [colors.white, colors.HexColor('#FFF8DC')]),
     ]))
     elements.append(table)
 
