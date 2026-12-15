@@ -33,9 +33,10 @@
             {% for silla in m.sillas %}
             <div class="silla" style="left:{{ silla.x + (m.ancho / 2) }}px;top:{{ silla.y + (m.alto / 2) }}px">{{ silla.id }}</div>
             {% endfor %}
-            <div class="mesa-shape {{ m.forma or 'rectangular' }} {{ 'ocupada' if m.ocupada }}">
+            <div class="mesa-shape {{ m.forma or 'rectangular' }} {{ 'ocupada' if m.ocupada }}"></div>
+            <div class="mesa-info">
                 <span class="mesa-numero">{{ m.nombre }}</span>
-               <!-- <span class="mesa-cap">{{ m.capacidad }} personas</span> -->
+                <span class="mesa-cap">{{ m.capacidad }} persona{{ 's' if m.capacidad != 1 else '' }}</span>
                 <span class="mesa-extra" id="mesa-extra-{{ m.id }}"></span>
             </div>
         </div>

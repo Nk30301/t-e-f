@@ -340,9 +340,10 @@
                     <div class="mesa-element" id="mesa-el-{{ mesa.id }}"
                          style="left:{{ mesa.pos_x }}px;top:{{ mesa.pos_y }}px;width:{{ mesa.ancho or 100 }}px;height:{{ mesa.alto or 70 }}px;min-width:{{ mesa.ancho or 100 }}px;min-height:{{ mesa.alto or 70 }}px"
                          data-id="{{ mesa.id }}" data-numero="{{ mesa.numero }}" data-capacidad="{{ mesa.capacidad }}" data-forma="{{ mesa.forma or 'rectangular' }}" data-forma-data='{{ (mesa.forma_data or "")|e }}' data-sillas='{{ mesa.sillas|default("[]") }}' data-ancho="{{ mesa.ancho or 100 }}" data-alto="{{ mesa.alto or 70 }}" data-rotacion="{{ mesa.rotacion or 0 }}">
-                        <div class="mesa-shape {{ mesa.forma or 'rectangular' }} {{ 'ocupada' if mesa.ocupada }}" ondblclick="editarMesaEl(this.closest('.mesa-element'))">
+                        <div class="mesa-shape {{ mesa.forma or 'rectangular' }} {{ 'ocupada' if mesa.ocupada }}" ondblclick="editarMesaEl(this.closest('.mesa-element'))"></div>
+                        <div class="mesa-info">
                             <span class="mesa-numero">{{ mesa.nombre or mesa.numero }}</span>
-                            <span class="mesa-cap">{{ mesa.capacidad }} personas · {{ sillas_list|length }} sillas</span>
+                            <span class="mesa-cap">{{ mesa.capacidad }} persona{{ 's' if mesa.capacidad != 1 else '' }}</span>
                         </div>
                     </div>
                     {% endfor %}
@@ -1354,8 +1355,11 @@ function agregarMesaNueva() {
 
     const shape = document.createElement('div');
     shape.className = 'mesa-shape ' + forma;
-    shape.innerHTML = '<span class="mesa-numero">' + mesaCounter + '</span><span class="mesa-cap">' + numSillas + ' personas</span>';
     div.appendChild(shape);
+    const info = document.createElement('div');
+    info.className = 'mesa-info';
+    info.innerHTML = '<span class="mesa-numero">' + mesaCounter + '</span><span class="mesa-cap">' + numSillas + ' persona' + (numSillas===1?'':'s') + '</span>';
+    div.appendChild(info);
 
     plan.appendChild(div);
     renderChairsOnElement(div);
@@ -1443,8 +1447,10 @@ function aplicarEdicionMesa() {
     const rot = parseInt(document.getElementById('editMesaRot').value || '0', 10) || 0;
     editingMesaEl.dataset.rotacion = String(rot);
 
-    editingMesaEl.querySelector('.mesa-numero').textContent = nombre || editingMesaEl.dataset.numero;
-    editingMesaEl.querySelector('.mesa-cap').textContent = cap + ' personas · ' + sillas.length + ' sillas';
+    const numEl = editingMesaEl.querySelector('.mesa-numero');
+    const capEl = editingMesaEl.querySelector('.mesa-cap');
+    if (numEl) numEl.textContent = nombre || editingMesaEl.dataset.numero;
+    if (capEl) capEl.textContent = cap + ' persona' + (cap===1?'':'s');
 
     applyMesaShape(editingMesaEl);
     renderChairsOnElement(editingMesaEl);

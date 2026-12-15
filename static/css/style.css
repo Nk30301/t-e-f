@@ -695,6 +695,24 @@ body.modal-open { overflow: hidden; }
     position: relative;
     overflow: hidden;
 }
+.mesa-info {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 6px;
+    pointer-events: none;
+    z-index: 6;
+    color: var(--primary);
+    line-height: 1.15;
+    overflow: visible;
+}
+.mesa-info .mesa-numero { pointer-events: none; max-width: 100%; word-break: break-word; }
+.mesa-info .mesa-cap { pointer-events: none; max-width: 100%; word-break: break-word; }
+.mesa-info .mesa-extra { pointer-events: none; max-width: 100%; white-space: normal; word-break: break-word; }
 .mesa-shape.rectangular { border-radius: 16px; }
 .mesa-shape.cuadrada { border-radius: 14px; }
 .mesa-shape.circulo { border-radius: 50%; }
@@ -737,14 +755,15 @@ body.modal-open { overflow: hidden; }
         inset 0 1px 0 rgba(255,255,255,0.85),
         0 0 14px rgba(21,101,192,0.28);
 }
-.mesa-shape .mesa-numero {
-    font-size: 1.2rem;
-    font-weight: 700;
-    letter-spacing: 0.5px;
-    text-shadow: 0 1px 0 rgba(255,255,255,0.7);
-    position: relative;
+.mesa-info .mesa-numero, .mesa-shape .mesa-numero {
+    font-size: 1rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    line-height: 1.1;
+    text-shadow: 0 1px 0 rgba(255,255,255,0.8);
 }
-.mesa-shape .mesa-cap { font-size: 0.65rem; }
+.mesa-info .mesa-cap, .mesa-shape .mesa-cap { font-size: 0.65rem; }
+.mesa-info .mesa-extra { font-size: 0.6rem; margin-top: 2px; opacity: 0.9; }
 .mesa-extra {
     font-size: 0.6rem;
     margin-top: 2px;
@@ -933,8 +952,8 @@ body.modal-open { overflow: hidden; }
         transform: scale(0.8);
         transform-origin: top left;
     }
-    .mesa-shape .mesa-numero { font-size: 0.8rem; }
-    .mesa-shape .mesa-cap { font-size: 0.5rem; }
+    .mesa-info .mesa-numero, .mesa-shape .mesa-numero { font-size: 0.8rem; }
+    .mesa-info .mesa-cap, .mesa-shape .mesa-cap { font-size: 0.5rem; }
 
     /* Tabs scroll */
     .tabs { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
@@ -967,8 +986,8 @@ body.modal-open { overflow: hidden; }
 
     /* Mesa mobile */
     .mesa-element { transform: scale(0.7); }
-    .mesa-shape .mesa-numero { font-size: 0.7rem; }
-    .mesa-shape .mesa-cap { font-size: 0.5rem; }
+    .mesa-info .mesa-numero, .mesa-shape .mesa-numero { font-size: 0.7rem; }
+    .mesa-info .mesa-cap, .mesa-shape .mesa-cap { font-size: 0.5rem; }
 
     /* Configuracion grid mobile */
     #tab-mesas > div { grid-template-columns: 1fr !important; }
@@ -1177,7 +1196,9 @@ body.modal-open { overflow: hidden; }
 [data-theme="dark"] .mesa-shape::before {
     background: linear-gradient(180deg, rgba(255,255,255,0.07) 0%, rgba(255,255,255,0) 45%);
 }
+[data-theme="dark"] .mesa-info .mesa-numero,
 [data-theme="dark"] .mesa-shape .mesa-numero { text-shadow: none; }
+[data-theme="dark"] .mesa-info { color: var(--text); }
 [data-theme="dark"] .mesa-shape.ocupada {
     background: linear-gradient(150deg, #4A2525 0%, #3D1F1F 55%, #331A1A 100%);
     border-color: rgba(239,83,80,0.55);
