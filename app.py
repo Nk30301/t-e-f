@@ -1086,40 +1086,44 @@ def descargar_carta_pdf():
     categorias = CategoriaProducto.query.filter_by(sucursal_id=(sucursal.id if sucursal else 1), activa=True).order_by(CategoriaProducto.orden, CategoriaProducto.nombre).all()
 
     buffer = io.BytesIO()
-    page_bg = colors.HexColor('#C3A98F')      # un solo color (oscuro, estilo portal)
-    ink = colors.HexColor('#3A2418')
-    ink_soft = colors.HexColor('#5A3E2E')
-    accent = colors.HexColor('#6F432C')
-    line = colors.HexColor('#A98974')
+    page_bg = colors.HexColor('#E7D8C8')      # fondo claro, cálido y elegante (un solo color)
+    ink = colors.HexColor('#3B2418')
+    ink_soft = colors.HexColor('#6B4E3D')
+    accent = colors.HexColor('#7A4A2E')
+    line = colors.HexColor('#BFA792')
+    line_soft = colors.HexColor('#D2C2B2')
 
-    doc = SimpleDocTemplate(buffer, pagesize=A4, topMargin=2.0*cm, bottomMargin=1.7*cm, leftMargin=1.8*cm, rightMargin=1.8*cm)
+    doc = SimpleDocTemplate(buffer, pagesize=A4, topMargin=1.9*cm, bottomMargin=1.8*cm, leftMargin=1.9*cm, rightMargin=1.9*cm)
     styles = getSampleStyleSheet()
-    styles.add(ParagraphStyle(name='CatName', parent=styles['Heading2'], fontSize=13, leading=16, textColor=accent, spaceBefore=2, spaceAfter=4, fontName='Helvetica-Bold'))
-    styles.add(ParagraphStyle(name='ProdName', parent=styles['Normal'], fontSize=10.5, leading=13, textColor=ink, fontName='Helvetica'))
-    styles.add(ParagraphStyle(name='ProdDesc', parent=styles['Normal'], fontSize=8.8, leading=11, textColor=ink_soft))
-    styles.add(ParagraphStyle(name='ProdPrice', parent=styles['Normal'], fontSize=10.5, leading=13, alignment=2, textColor=ink, fontName='Helvetica-Bold'))
-    styles.add(ParagraphStyle(name='CartaEmpty', parent=styles['Normal'], fontSize=10, leading=13, alignment=TA_CENTER, textColor=ink_soft, spaceAfter=0))
+    styles.add(ParagraphStyle(name='CatName', parent=styles['Heading2'], fontSize=12.5, leading=16, textColor=accent, spaceBefore=0, spaceAfter=0, fontName='Helvetica-Bold', letterSpacing=0.5))
+    styles.add(ParagraphStyle(name='ProdName', parent=styles['Normal'], fontSize=10.6, leading=13, textColor=ink, fontName='Helvetica-Bold'))
+    styles.add(ParagraphStyle(name='ProdDesc', parent=styles['Normal'], fontSize=8.7, leading=11, textColor=ink_soft, fontName='Helvetica'))
+    styles.add(ParagraphStyle(name='ProdPrice', parent=styles['Normal'], fontSize=10.6, leading=13, alignment=2, textColor=ink, fontName='Helvetica-Bold'))
+    styles.add(ParagraphStyle(name='CartaEmpty', parent=styles['Normal'], fontSize=10.5, leading=14, alignment=TA_CENTER, textColor=ink_soft, spaceBefore=30, spaceAfter=20))
 
     elements = []
 
-    # Encabezado (logo protagonista, sin nombre de texto)
+    # Encabezado: logo protagonista (más ancho, misma altura), sin nombre/texto comercial
     if sucursal and sucursal.logo:
         logo_path = os.path.join(app.config['UPLOAD_FOLDER'], sucursal.logo)
         if os.path.exists(logo_path):
             try:
                 logo = Image(logo_path, width=4.48*cm, height=2.8*cm)  # +60% ancho, mismo alto
                 logo.hAlign = 'CENTER'
+                elements.append(Spacer(1, 0.05*cm))
                 elements.append(logo)
-                elements.append(Spacer(1, 0.35*cm))
+                elements.append(Spacer(1, 0.28*cm))
             except Exception:
                 pass
 
+    # divisor elegante
     elements.append(Table([['']], colWidths=[doc.width], style=TableStyle([
-        ('LINEBELOW', (0,0), (-1,-1), 1.0, line),
-        ('TOPPADDING', (0,0), (-1,-1), 0),
-        ('BOTTOMPADDING', (0,0), (-1,-1), 6),
+        ('LINEABOVE', (0,0), (-1,-1), 0.8, line),
+        ('LINEBELOW', (0,0), (-1,-1), 0.4, line_soft),
+        ('TOPPADDING', (0,0), (-1,-1), 2),
+        ('BOTTOMPADDING', (0,0), (-1,-1), 2),
     ])))
-    elements.append(Spacer(1, 0.25*cm))
+    elements.append(Spacer(1, 0.35*cm))
 
     hay_productos = False
     for cat in categorias:
@@ -1128,50 +1132,64 @@ def descargar_carta_pdf():
             continue
         hay_productos = True
         cat_name = html_escape(str(cat.nombre or 'Categoría')).upper()
-        elements.append(Paragraph(cat_name, styles['CatName']))
-        elements.append(Table([['']], colWidths=[doc.width], style=TableStyle([
-            ('LINEBELOW', (0,0), (-1,-1), 0.7, line),
-            ('TOPPADDING', (0,0), (-1,-1), 0),
-            ('BOTTOMPADDING', (0,0), (-1,-1), 4),
-        ])))
+
+        # encabezado de categoría sobrio
+        cat_table = Table([[Paragraph(cat_name, styles['CatName'])]], colWidths=[doc.width])
+        cat_table.setStyle(TableStyle([
+            ('LEFTPADDING', (0,0), (-1,-1), 0),
+            ('RIGHTPADDING', (0,0), (-1,-1), 0),
+            ('TOPPADDING', (0,0), (-1,-1), 2),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 5),
+            ('LINEBELOW', (0,0), (-1,-1), 0.8, line),
+        ]))
+        elements.append(cat_table)
+        elements.append(Spacer(1, 0.10*cm))
 
         rows = []
         for p in productos:
             nombre = html_escape(str(p.nombre or ''))
             desc = html_escape(str(p.descripcion or '')).strip()
             if desc:
-                name_cell = [Paragraph(f"<b>{nombre}</b>", styles['ProdName']), Spacer(1, 0.05*cm), Paragraph(desc, styles['ProdDesc'])]
+                name_cell = [Paragraph(nombre, styles['ProdName']), Spacer(1, 0.04*cm), Paragraph(desc, styles['ProdDesc'])]
             else:
-                name_cell = [Paragraph(f"<b>{nombre}</b>", styles['ProdName'])]
-            precio = f"$ {float(p.precio or 0):,.0f}".replace(',', '.')
+                name_cell = [Paragraph(nombre, styles['ProdName'])]
+            precio_val = float(p.precio or 0)
+            precio = f"$ {precio_val:,.0f}".replace(',', '.')
             rows.append([name_cell, Paragraph(precio, styles['ProdPrice'])])
 
-        table = Table(rows, colWidths=[doc.width - 3.2*cm, 3.2*cm])
-        table.setStyle(TableStyle([
+        table = Table(rows, colWidths=[doc.width - 3.0*cm, 3.0*cm])
+        ts = [
             ('VALIGN', (0,0), (-1,-1), 'TOP'),
             ('ALIGN', (1,0), (1,-1), 'RIGHT'),
-            ('LEFTPADDING', (0,0), (-1,-1), 2),
-            ('RIGHTPADDING', (0,0), (-1,-1), 2),
-            ('TOPPADDING', (0,0), (-1,-1), 6),
-            ('BOTTOMPADDING', (0,0), (-1,-1), 6),
-            ('LINEBELOW', (0,0), (-1,-2), 0.25, line),
-        ]))
+            ('LEFTPADDING', (0,0), (-1,-1), 0),
+            ('RIGHTPADDING', (0,0), (-1,-1), 0),
+            ('TOPPADDING', (0,0), (-1,-1), 7),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 7),
+        ]
+        if len(rows) > 1:
+            ts.append(('LINEBELOW', (0,0), (-1,-2), 0.25, line_soft))
+        table.setStyle(TableStyle(ts))
         elements.append(table)
-        elements.append(Spacer(1, 0.25*cm))
+        elements.append(Spacer(1, 0.30*cm))
 
     if not hay_productos:
-        elements.append(Spacer(1, 1*cm))
         elements.append(Paragraph('No hay productos cargados en la carta por el momento.', styles['CartaEmpty']))
 
     def _decorate(canvas, doc_obj):
         canvas.saveState()
         w, h = A4
+        # fondo claro único
         canvas.setFillColor(page_bg)
         canvas.rect(0, 0, w, h, stroke=0, fill=1)
-        # pie de página sutil
+        # marco sutil
+        margin = 1.1*cm
+        canvas.setStrokeColor(colors.HexColor('#CDBAA8'))
+        canvas.setLineWidth(0.6)
+        canvas.roundRect(margin, margin, w - 2*margin, h - 2*margin, 8, stroke=1, fill=0)
+        # pie de página discreto
         canvas.setFont('Helvetica', 8)
-        canvas.setFillColor(colors.HexColor('#7A6558'))
-        canvas.drawCentredString(w / 2, 1.0*cm, f"Página {doc_obj.page}")
+        canvas.setFillColor(colors.HexColor('#8A7466'))
+        canvas.drawCentredString(w / 2, 0.72*cm, f"Página {doc_obj.page}")
         canvas.restoreState()
 
     doc.build(elements, onFirstPage=_decorate, onLaterPages=_decorate)
