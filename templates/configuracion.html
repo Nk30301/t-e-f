@@ -339,7 +339,7 @@
                     {% set sillas_list = mesa.sillas|fromjson %}
                     <div class="mesa-element" id="mesa-el-{{ mesa.id }}"
                          style="left:{{ mesa.pos_x }}px;top:{{ mesa.pos_y }}px;width:{{ mesa.ancho or 100 }}px;height:{{ mesa.alto or 70 }}px;min-width:{{ mesa.ancho or 100 }}px;min-height:{{ mesa.alto or 70 }}px"
-                         data-id="{{ mesa.id }}" data-numero="{{ mesa.numero }}" data-capacidad="{{ mesa.capacidad }}" data-forma="{{ mesa.forma or 'rectangular' }}" data-forma-data='{{ (mesa.forma_data or "")|e }}' data-sillas='{{ mesa.sillas|default("[]") }}' data-ancho="{{ mesa.ancho or 100 }}" data-alto="{{ mesa.alto or 70 }}">
+                         data-id="{{ mesa.id }}" data-numero="{{ mesa.numero }}" data-capacidad="{{ mesa.capacidad }}" data-forma="{{ mesa.forma or 'rectangular' }}" data-forma-data='{{ (mesa.forma_data or "")|e }}' data-sillas='{{ mesa.sillas|default("[]") }}' data-ancho="{{ mesa.ancho or 100 }}" data-alto="{{ mesa.alto or 70 }}" data-rotacion="{{ mesa.rotacion or 0 }}">
                         <div class="mesa-shape {{ mesa.forma or 'rectangular' }} {{ 'ocupada' if mesa.ocupada }}" ondblclick="editarMesaEl(this.closest('.mesa-element'))">
                             <span class="mesa-numero">{{ mesa.nombre or mesa.numero }}</span>
                             <span class="mesa-cap">{{ mesa.capacidad }} personas · {{ sillas_list|length }} sillas</span>
@@ -383,6 +383,19 @@
                                 <option value="ovalada">Ovalada</option>
                                 <option value="personalizada">Personalizada (dibujo manual)</option>
                             </select>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group"><label>Ancho (px)</label><input type="number" class="form-control" id="editMesaAncho" min="60" max="500" onchange="aplicarTamanoMesa()"></div>
+                        <div class="form-group"><label>Alto (px)</label><input type="number" class="form-control" id="editMesaAlto" min="60" max="500" onchange="aplicarTamanoMesa()"></div>
+                    </div>
+                    <div class="form-group">
+                        <label>Rotación: <span id="editMesaRotVal">0</span>°</label>
+                        <input type="range" class="form-control" id="editMesaRot" min="0" max="359" value="0" oninput="aplicarRotacionMesa(this.value)" style="padding:0">
+                        <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
+                            <button type="button" class="btn btn-outline btn-sm" onclick="aplicarRotacionMesa(0,true)">0°</button>
+                            <button type="button" class="btn btn-outline btn-sm" onclick="aplicarRotacionMesa(45,true)">45°</button>
+                            <button type="button" class="btn btn-outline btn-sm" onclick="aplicarRotacionMesa(90,true)">90°</button>
                         </div>
                     </div>
                     <div class="form-group"><label>Sillas (A, B, C...)</label><div id="sillasPreview" style="display:flex;flex-wrap:wrap;gap:6px"></div></div>
@@ -983,6 +996,19 @@ function _shapeClip(raw) {
     return `polygon(${out.map(pt => `${pt.x}% ${pt.y}%`).join(', ')})`;
 }
 
+function _shapePts(raw) {
+    let pts = [];
+    let smooth = true;
+    try {
+        const parsed = JSON.parse(raw || 'null');
+        if (Array.isArray(parsed)) { pts = parsed; }
+        else if (parsed && typeof parsed === 'object') { pts = parsed.points || []; smooth = parsed.smooth !== false; }
+    } catch(e) { pts = []; }
+    pts = (pts || []).filter(p => p && !isNaN(Number(p.x)) && !isNaN(Number(p.y)))
+        .map(p => ({ x: Math.max(0, Math.min(100, Number(p.x))), y: Math.max(0, Math.min(100, Number(p.y))) }));
+    return { pts, smooth };
+}
+
 function applyMesaShape(el) {
     const shape = el.querySelector('.mesa-shape');
     if (!shape) return;
@@ -991,14 +1017,88 @@ function applyMesaShape(el) {
     shape.style.clipPath = '';
     shape.style.webkitClipPath = '';
     shape.style.borderRadius = '';
+    shape.style.transform = '';
+    // limpiar svg custom anterior
+    const oldSvg = shape.querySelector('.custom-shape-svg');
+    if (oldSvg) oldSvg.remove();
+
+    const rot = parseFloat(el.dataset.rotacion || '0') || 0;
+    if (rot) shape.style.transform = `rotate(${rot}deg)`;
+
     if (forma === 'personalizada') {
-        const clip = _shapeClip(el.dataset.formaData || '');
-        if (clip) {
-            shape.style.clipPath = clip;
-            shape.style.webkitClipPath = clip;
-            shape.style.borderRadius = '0';
+        const { pts, smooth } = _shapePts(el.dataset.formaData || '');
+        if (pts.length >= 3) {
+            const clip = _shapeClip(el.dataset.formaData || '');
+            if (clip) {
+                shape.style.clipPath = clip;
+                shape.style.webkitClipPath = clip;
+                shape.style.borderRadius = '0';
+                shape.style.overflow = 'visible';
+                // contorno visible (el clip-path recorta el borde, por eso dibujamos un SVG encima)
+                const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+                svg.setAttribute('class', 'custom-shape-svg');
+                svg.setAttribute('viewBox', '0 0 100 100');
+                svg.setAttribute('preserveAspectRatio', 'none');
+                svg.style.position = 'absolute';
+                svg.style.inset = '0';
+                svg.style.width = '100%';
+                svg.style.height = '100%';
+                svg.style.pointerEvents = 'none';
+                svg.style.overflow = 'visible';
+                const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                // reuse editor path logic
+                let d = '';
+                if (!smooth) {
+                    d = 'M ' + pts.map(p => p.x + ' ' + p.y).join(' L ') + ' Z';
+                } else {
+                    const n = pts.length;
+                    const p = (i) => pts[(i + n) % n];
+                    d = `M ${(p(0).x + p(1).x) / 2} ${(p(0).y + p(1).y) / 2}`;
+                    for (let i = 1; i <= n; i++) {
+                        const c = p(i);
+                        const m = { x: (p(i).x + p(i + 1).x) / 2, y: (p(i).y + p(i + 1).y) / 2 };
+                        d += ` Q ${c.x} ${c.y} ${m.x} ${m.y}`;
+                    }
+                    d += ' Z';
+                }
+                path.setAttribute('d', d);
+                path.setAttribute('fill', 'none');
+                path.setAttribute('stroke', 'rgba(58,36,24,0.55)');
+                path.setAttribute('stroke-width', '2.2');
+                path.setAttribute('vector-effect', 'non-scaling-stroke');
+                svg.appendChild(path);
+                shape.appendChild(svg);
+            }
         }
+    } else {
+        shape.style.overflow = '';
     }
+}
+
+function aplicarRotacionMesa(val, setSlider) {
+    if (!editingMesaEl) return;
+    const v = Math.max(0, Math.min(359, parseInt(val || 0, 10) || 0));
+    editingMesaEl.dataset.rotacion = String(v);
+    const label = document.getElementById('editMesaRotVal');
+    if (label) label.textContent = v;
+    if (setSlider) {
+        const sl = document.getElementById('editMesaRot');
+        if (sl) sl.value = v;
+    }
+    applyMesaShape(editingMesaEl);
+}
+
+function aplicarTamanoMesa() {
+    if (!editingMesaEl) return;
+    const w = Math.max(60, Math.min(500, parseInt(document.getElementById('editMesaAncho').value || 100, 10) || 100));
+    const h = Math.max(60, Math.min(500, parseInt(document.getElementById('editMesaAlto').value || 70, 10) || 70));
+    editingMesaEl.style.width = w + 'px';
+    editingMesaEl.style.height = h + 'px';
+    editingMesaEl.style.minWidth = w + 'px';
+    editingMesaEl.style.minHeight = h + 'px';
+    editingMesaEl.dataset.ancho = String(w);
+    editingMesaEl.dataset.alto = String(h);
+    renderChairsOnElement(editingMesaEl);
 }
 
 function _shapeSmoothPath(pts) {
@@ -1250,6 +1350,7 @@ function agregarMesaNueva() {
     div.dataset.sillas = JSON.stringify(sillas);
     div.dataset.ancho = size.w;
     div.dataset.alto = size.h;
+    div.dataset.rotacion = '0';
 
     const shape = document.createElement('div');
     shape.className = 'mesa-shape ' + forma;
@@ -1289,9 +1390,14 @@ function editarMesaEl(el) {
     document.getElementById('editMesaNombre').value = el.querySelector('.mesa-numero').textContent;
     document.getElementById('editMesaCap').value = el.dataset.capacidad || 4;
     document.getElementById('editMesaForma').value = el.dataset.forma || 'rectangular';
+    document.getElementById('editMesaAncho').value = Math.round(el.offsetWidth || parseInt(el.dataset.ancho || 100, 10));
+    document.getElementById('editMesaAlto').value = Math.round(el.offsetHeight || parseInt(el.dataset.alto || 70, 10));
+    const rot = Math.round(parseFloat(el.dataset.rotacion || '0') || 0);
+    document.getElementById('editMesaRot').value = rot;
+    document.getElementById('editMesaRotVal').textContent = rot;
     setShapePointsFromEl(el);
     onFormaChange();
-    resizeMesaForChairs(el);
+    applyMesaShape(el);
     regenerarSillasPreview();
 }
 
@@ -1329,14 +1435,17 @@ function aplicarEdicionMesa() {
     if (forma === 'personalizada') {
         if (shapePoints.length < 3) { alert('Para una mesa personalizada marcá al menos 3 puntos.'); return; }
         editingMesaEl.dataset.formaData = JSON.stringify({ points: shapePoints, smooth: shapeSmooth });
+        aplicarTamanoMesa(); // respeta tamaño manual
     } else {
         editingMesaEl.dataset.formaData = '';
+        resizeMesaForChairs(editingMesaEl);
     }
+    const rot = parseInt(document.getElementById('editMesaRot').value || '0', 10) || 0;
+    editingMesaEl.dataset.rotacion = String(rot);
 
     editingMesaEl.querySelector('.mesa-numero').textContent = nombre || editingMesaEl.dataset.numero;
     editingMesaEl.querySelector('.mesa-cap').textContent = cap + ' personas · ' + sillas.length + ' sillas';
 
-    resizeMesaForChairs(editingMesaEl);
     applyMesaShape(editingMesaEl);
     renderChairsOnElement(editingMesaEl);
     document.getElementById('mesaEditorPanel').style.display = 'none';
@@ -1390,6 +1499,7 @@ async function guardarLayout(btn) {
             alto: el.offsetHeight || 70,
             forma: el.dataset.forma || 'rectangular',
             forma_data: el.dataset.formaData || '',
+            rotacion: parseFloat(el.dataset.rotacion || '0') || 0,
             capacidad: cap,
             sillas: sillas
         });
@@ -1412,9 +1522,10 @@ async function guardarLayout(btn) {
     finally { btnLoading(btn, false); }
 }
 document.querySelectorAll('.mesa-element').forEach(el => {
-    resizeMesaForChairs(el);
+    // respetar tamaño guardado; sólo asegurar sillas/forma
     makeDraggable(el);
     renderChairsOnElement(el);
+    applyMesaShape(el);
     el.addEventListener('dblclick', function() { editarMesaEl(this); });
 });
 

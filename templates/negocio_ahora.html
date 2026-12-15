@@ -29,7 +29,7 @@
 
     <div style="background:var(--bg-card);border-radius:var(--radius);border:1px solid var(--border);padding:20px;min-height:500px;position:relative" id="floorPlanLive">
         {% for m in mesas_data %}
-        <div class="mesa-element" id="mesa-{{ m.id }}" style="left:{{ m.pos_x }}px;top:{{ m.pos_y }}px;width:{{ m.ancho }}px;height:{{ m.alto }}px;min-width:{{ m.ancho }}px;min-height:{{ m.alto }}px;cursor:pointer" data-mesa-id="{{ m.id }}" data-mesa-num="{{ m.numero }}" data-mesa-nombre="{{ m.nombre }}" data-sillas='{{ m.sillas|tojson }}' data-empleado-id="{{ m.empleado_id or '' }}" data-forma="{{ m.forma or 'rectangular' }}" data-forma-data='{{ (m.forma_data or "")|e }}'>
+        <div class="mesa-element" id="mesa-{{ m.id }}" style="left:{{ m.pos_x }}px;top:{{ m.pos_y }}px;width:{{ m.ancho }}px;height:{{ m.alto }}px;min-width:{{ m.ancho }}px;min-height:{{ m.alto }}px;cursor:pointer" data-mesa-id="{{ m.id }}" data-mesa-num="{{ m.numero }}" data-mesa-nombre="{{ m.nombre }}" data-sillas='{{ m.sillas|tojson }}' data-empleado-id="{{ m.empleado_id or '' }}" data-forma="{{ m.forma or 'rectangular' }}" data-forma-data='{{ (m.forma_data or "")|e }}' data-rotacion="{{ m.rotacion or 0 }}">
             {% for silla in m.sillas %}
             <div class="silla" style="left:{{ silla.x + (m.ancho / 2) }}px;top:{{ silla.y + (m.alto / 2) }}px">{{ silla.id }}</div>
             {% endfor %}
@@ -655,6 +655,10 @@ function _shapeClip(raw) {
     } catch(e) { pts = []; }
     pts = (pts || []).filter(p => p && !isNaN(Number(p.x)) && !isNaN(Number(p.y)))
         .map(p => ({ x: Math.max(0, Math.min(100, Number(p.x))), y: Math.max(0, Math.min(100, Number(p.y))) }));
+    return { pts, smooth };
+}
+function _shapePathPercent(raw) {
+    const { pts, smooth } = _shapeClip(raw);
     if (pts.length < 3) return '';
     if (!smooth) return `polygon(${pts.map(p => `${p.x}% ${p.y}%`).join(', ')})`;
     const n = pts.length;
@@ -691,13 +695,56 @@ function aplicarFormaMesa(el) {
     shape.style.clipPath = '';
     shape.style.webkitClipPath = '';
     shape.style.borderRadius = '';
+    shape.style.transform = '';
+    const oldSvg = shape.querySelector('.custom-shape-svg');
+    if (oldSvg) oldSvg.remove();
+
+    const rot = parseFloat(el.dataset.rotacion || '0') || 0;
+    if (rot) shape.style.transform = `rotate(${rot}deg)`;
+
     if (forma === 'personalizada') {
-        const clip = _shapeClip(el.dataset.formaData || '');
-        if (clip) {
+        const { pts, smooth } = _shapeClip(el.dataset.formaData || '');
+        const clip = _shapePathPercent(el.dataset.formaData || '');
+        if (clip && pts.length >= 3) {
             shape.style.clipPath = clip;
             shape.style.webkitClipPath = clip;
             shape.style.borderRadius = '0';
+            shape.style.overflow = 'visible';
+            const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            svg.setAttribute('class', 'custom-shape-svg');
+            svg.setAttribute('viewBox', '0 0 100 100');
+            svg.setAttribute('preserveAspectRatio', 'none');
+            svg.style.position = 'absolute';
+            svg.style.inset = '0';
+            svg.style.width = '100%';
+            svg.style.height = '100%';
+            svg.style.pointerEvents = 'none';
+            svg.style.overflow = 'visible';
+            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            let d = '';
+            if (!smooth) {
+                d = 'M ' + pts.map(p => p.x + ' ' + p.y).join(' L ') + ' Z';
+            } else {
+                const n = pts.length;
+                const p = (i) => pts[(i + n) % n];
+                d = `M ${(p(0).x + p(1).x) / 2} ${(p(0).y + p(1).y) / 2}`;
+                for (let i = 1; i <= n; i++) {
+                    const c = p(i);
+                    const m = { x: (p(i).x + p(i + 1).x) / 2, y: (p(i).y + p(i + 1).y) / 2 };
+                    d += ` Q ${c.x} ${c.y} ${m.x} ${m.y}`;
+                }
+                d += ' Z';
+            }
+            path.setAttribute('d', d);
+            path.setAttribute('fill', 'none');
+            path.setAttribute('stroke', 'rgba(58,36,24,0.55)');
+            path.setAttribute('stroke-width', '2.2');
+            path.setAttribute('vector-effect', 'non-scaling-stroke');
+            svg.appendChild(path);
+            shape.appendChild(svg);
         }
+    } else {
+        shape.style.overflow = '';
     }
 }
 
