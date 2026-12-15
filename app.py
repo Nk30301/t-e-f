@@ -256,14 +256,21 @@ class Proveedor(db.Model):
 class Movimiento(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     sucursal_id = db.Column(db.Integer, db.ForeignKey('sucursal.id'))
-    tipo = db.Column(db.String(20), nullable=False)
+    tipo = db.Column(db.String(20), nullable=False)  # ingreso / egreso
     categoria = db.Column(db.String(50))
     monto = db.Column(db.Float, nullable=False)
     descripcion = db.Column(db.Text)
     proveedor_id = db.Column(db.Integer, db.ForeignKey('proveedor.id'))
-    fecha = db.Column(db.DateTime, default=datetime.utcnow)
+    fecha = db.Column(db.DateTime, default=datetime.now)
     usuario_id = db.Column(db.Integer, db.ForeignKey('usuario.id'))
+    medio_pago = db.Column(db.String(30), default='efectivo')
+    comprobante = db.Column(db.String(120), default='')
+    pedido_id = db.Column(db.Integer, db.ForeignKey('pedido.id'))
+    anulado = db.Column(db.Boolean, default=False)
+    anulado_motivo = db.Column(db.String(255), default='')
     proveedor = db.relationship('Proveedor', backref='movimientos')
+    usuario = db.relationship('Usuario', foreign_keys=[usuario_id])
+    pedido = db.relationship('Pedido', foreign_keys=[pedido_id])
 
 class Grupo(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -938,7 +945,10 @@ def cerrar_pedido(pedido_id):
         if mesa:
             mesa.ocupada = False
         mov = Movimiento(sucursal_id=pedido.sucursal_id, tipo='ingreso', categoria='venta',
-                         monto=pedido.total, descripcion=f"Pedido #{pedido.id} Mesa {mesa.numero if mesa else ''}",
+                         monto=pedido.total,
+                         descripcion=f"Pedido #{pedido.id} - Mesa {mesa.numero if mesa else ''}",
+                         medio_pago=(request.json or {}).get('medio_pago', 'efectivo') if request.is_json else 'efectivo',
+                         pedido_id=pedido.id,
                          usuario_id=current_user.id)
         db.session.add(mov)
         registrar_evento_mesa(mesa, 'cerrado',
@@ -2863,35 +2873,212 @@ def movimientos():
 
     sucursal_id = current_user.sucursal_id or 1
     proveedores = Proveedor.query.filter_by(sucursal_id=sucursal_id, activo=True).all()
-    movimientos_lista = Movimiento.query.filter_by(sucursal_id=sucursal_id).order_by(Movimiento.fecha.desc()).limit(100).all()
     productos = Producto.query.filter_by(sucursal_id=sucursal_id, activo=True).all()
+    return render_template('movimientos.html', proveedores=proveedores, productos=productos)
 
-    return render_template('movimientos.html', proveedores=proveedores,
-                           movimientos_lista=movimientos_lista, productos=productos)
+
+def _parse_fecha_mov(valor):
+    if not valor:
+        return datetime.now()
+    if isinstance(valor, datetime):
+        return valor
+    txt = str(valor).strip()
+    for fmt in ('%Y-%m-%dT%H:%M', '%Y-%m-%d %H:%M', '%Y-%m-%d'):
+        try:
+            dt = datetime.strptime(txt, fmt)
+            if fmt == '%Y-%m-%d':
+                now = datetime.now()
+                return dt.replace(hour=now.hour, minute=now.minute, second=0, microsecond=0)
+            return dt
+        except Exception:
+            continue
+    return datetime.now()
+
+
+@app.route('/api/movimientos')
+@login_required
+def api_movimientos():
+    if current_user.rol != 'admin':
+        return jsonify({'success': False}), 403
+    sucursal_id = current_user.sucursal_id or 1
+    q = Movimiento.query.filter_by(sucursal_id=sucursal_id)
+
+    tipo = (request.args.get('tipo') or '').strip().lower()
+    if tipo in ('ingreso', 'egreso'):
+        q = q.filter(Movimiento.tipo == tipo)
+
+    categoria = (request.args.get('categoria') or '').strip()
+    if categoria:
+        q = q.filter(Movimiento.categoria == categoria)
+
+    medio = (request.args.get('medio_pago') or '').strip()
+    if medio:
+        q = q.filter(Movimiento.medio_pago == medio)
+
+    proveedor_id = (request.args.get('proveedor_id') or '').strip()
+    if proveedor_id.isdigit():
+        q = q.filter(Movimiento.proveedor_id == int(proveedor_id))
+
+    buscar = (request.args.get('q') or '').strip()
+    if buscar:
+        like = f"%{buscar}%"
+        q = q.filter(db.or_(
+            Movimiento.descripcion.ilike(like),
+            Movimiento.comprobante.ilike(like),
+            Movimiento.categoria.ilike(like),
+        ))
+
+    desde = (request.args.get('desde') or '').strip()
+    hasta = (request.args.get('hasta') or '').strip()
+    try:
+        if desde:
+            q = q.filter(Movimiento.fecha >= datetime.strptime(desde, '%Y-%m-%d'))
+        if hasta:
+            q = q.filter(Movimiento.fecha < (datetime.strptime(hasta, '%Y-%m-%d') + timedelta(days=1)))
+    except Exception:
+        pass
+
+    incluir_anulados = (request.args.get('incluir_anulados') or '').strip() == '1'
+    if not incluir_anulados:
+        q = q.filter((Movimiento.anulado == False) | (Movimiento.anulado == None))  # noqa: E712
+
+    movimientos_lista = q.order_by(Movimiento.fecha.desc(), Movimiento.id.desc()).limit(300).all()
+
+    # totales sobre el conjunto filtrado (sin anulados)
+    base_totales = Movimiento.query.filter_by(sucursal_id=sucursal_id)
+    if tipo in ('ingreso', 'egreso'):
+        base_totales = base_totales.filter(Movimiento.tipo == tipo)
+    if categoria:
+        base_totales = base_totales.filter(Movimiento.categoria == categoria)
+    if medio:
+        base_totales = base_totales.filter(Movimiento.medio_pago == medio)
+    if proveedor_id.isdigit():
+        base_totales = base_totales.filter(Movimiento.proveedor_id == int(proveedor_id))
+    if buscar:
+        like = f"%{buscar}%"
+        base_totales = base_totales.filter(db.or_(
+            Movimiento.descripcion.ilike(like),
+            Movimiento.comprobante.ilike(like),
+            Movimiento.categoria.ilike(like),
+        ))
+    try:
+        if desde:
+            base_totales = base_totales.filter(Movimiento.fecha >= datetime.strptime(desde, '%Y-%m-%d'))
+        if hasta:
+            base_totales = base_totales.filter(Movimiento.fecha < (datetime.strptime(hasta, '%Y-%m-%d') + timedelta(days=1)))
+    except Exception:
+        pass
+    base_totales = base_totales.filter((Movimiento.anulado == False) | (Movimiento.anulado == None))  # noqa: E712
+    total_ingresos = base_totales.filter(Movimiento.tipo == 'ingreso').with_entities(db.func.coalesce(db.func.sum(Movimiento.monto), 0)).scalar() or 0
+    total_egresos = base_totales.filter(Movimiento.tipo == 'egreso').with_entities(db.func.coalesce(db.func.sum(Movimiento.monto), 0)).scalar() or 0
+
+    items = []
+    for m in movimientos_lista:
+        items.append({
+            'id': m.id,
+            'fecha': m.fecha.strftime('%d/%m/%Y %H:%M') if m.fecha else '',
+            'fecha_iso': m.fecha.strftime('%Y-%m-%dT%H:%M') if m.fecha else '',
+            'tipo': m.tipo,
+            'categoria': m.categoria or '',
+            'monto': float(m.monto or 0),
+            'descripcion': m.descripcion or '',
+            'proveedor': m.proveedor.nombre if m.proveedor else '',
+            'proveedor_id': m.proveedor_id,
+            'usuario': (m.usuario.username if m.usuario else ''),
+            'medio_pago': m.medio_pago or 'efectivo',
+            'comprobante': m.comprobante or '',
+            'pedido_id': m.pedido_id,
+            'anulado': bool(m.anulado),
+            'anulado_motivo': m.anulado_motivo or '',
+        })
+
+    return jsonify({
+        'success': True,
+        'items': items,
+        'totales': {
+            'ingresos': float(total_ingresos),
+            'egresos': float(total_egresos),
+            'balance': float(total_ingresos) - float(total_egresos),
+        }
+    })
+
 
 @app.route('/api/movimiento', methods=['POST'])
 @login_required
 def crear_movimiento():
     if current_user.rol != 'admin':
-        return jsonify({'success': False}), 403
+        return jsonify({'success': False, 'error': 'Sin permisos'}), 403
 
-    data = request.json
+    data = request.json or {}
+    tipo = (data.get('tipo') or 'egreso').strip().lower()
+    if tipo not in ('ingreso', 'egreso'):
+        return jsonify({'success': False, 'error': 'Tipo inválido'}), 400
+    try:
+        monto = float(data.get('monto', 0) or 0)
+    except Exception:
+        monto = 0
+    if monto <= 0:
+        return jsonify({'success': False, 'error': 'El monto debe ser mayor a 0'}), 400
+
+    proveedor_id = data.get('proveedor_id') or None
+    if proveedor_id:
+        try:
+            proveedor_id = int(proveedor_id)
+        except Exception:
+            proveedor_id = None
+    if proveedor_id:
+        prov = db.session.get(Proveedor, proveedor_id)
+        if not prov or prov.sucursal_id != (current_user.sucursal_id or 1):
+            return jsonify({'success': False, 'error': 'Proveedor inválido'}), 400
+
+    categoria = (data.get('categoria') or '').strip()[:50]
+    if not categoria:
+        categoria = 'venta' if tipo == 'ingreso' else 'compra'
+
     mov = Movimiento(
         sucursal_id=current_user.sucursal_id or 1,
-        tipo=data.get('tipo', 'egreso'),
-        categoria=data.get('categoria', ''),
-        monto=float(data.get('monto', 0)),
-        descripcion=data.get('descripcion', ''),
-        proveedor_id=data.get('proveedor_id'),
-        usuario_id=current_user.id
+        tipo=tipo,
+        categoria=categoria,
+        monto=monto,
+        descripcion=(data.get('descripcion') or '').strip(),
+        proveedor_id=proveedor_id,
+        usuario_id=current_user.id,
+        medio_pago=(data.get('medio_pago') or 'efectivo').strip()[:30] or 'efectivo',
+        comprobante=(data.get('comprobante') or '').strip()[:120],
+        fecha=_parse_fecha_mov(data.get('fecha')),
     )
     db.session.add(mov)
 
-    if data.get('tipo') == 'egreso' and data.get('producto_id'):
-        prod = db.session.get(Producto, data['producto_id'])
-        if prod:
-            prod.stock -= float(data.get('cantidad', 0))
+    if tipo == 'egreso' and data.get('producto_id'):
+        try:
+            prod_id = int(data.get('producto_id'))
+            cantidad = float(data.get('cantidad', 0) or 0)
+        except Exception:
+            prod_id = None
+            cantidad = 0
+        if prod_id and cantidad > 0:
+            prod = db.session.get(Producto, prod_id)
+            if prod and prod.sucursal_id == (current_user.sucursal_id or 1):
+                prod.stock = float(prod.stock or 0) - cantidad
 
+    db.session.commit()
+    return jsonify({'success': True, 'id': mov.id})
+
+
+@app.route('/api/movimiento/<int:mov_id>/anular', methods=['POST'])
+@login_required
+def anular_movimiento(mov_id):
+    if current_user.rol != 'admin':
+        return jsonify({'success': False, 'error': 'Sin permisos'}), 403
+    mov = db.session.get(Movimiento, mov_id)
+    if not mov or mov.sucursal_id != (current_user.sucursal_id or 1):
+        return jsonify({'success': False, 'error': 'Movimiento no encontrado'}), 404
+    if mov.anulado:
+        return jsonify({'success': True})
+    data = request.json or {}
+    motivo = (data.get('motivo') or '').strip()[:255]
+    mov.anulado = True
+    mov.anulado_motivo = motivo or 'Anulado por el administrador'
     db.session.commit()
     return jsonify({'success': True})
 
@@ -3766,6 +3953,11 @@ def init_db():
             "ALTER TABLE contacto_agenda ADD COLUMN grupo_id INTEGER",
             "ALTER TABLE mesa ADD COLUMN forma_data TEXT DEFAULT ''",
             "ALTER TABLE mesa ADD COLUMN rotacion REAL DEFAULT 0",
+            "ALTER TABLE movimiento ADD COLUMN medio_pago VARCHAR(30) DEFAULT 'efectivo'",
+            "ALTER TABLE movimiento ADD COLUMN comprobante VARCHAR(120) DEFAULT ''",
+            "ALTER TABLE movimiento ADD COLUMN pedido_id INTEGER",
+            "ALTER TABLE movimiento ADD COLUMN anulado BOOLEAN DEFAULT 0",
+            "ALTER TABLE movimiento ADD COLUMN anulado_motivo VARCHAR(255) DEFAULT ''",
         ):
             try:
                 db.session.execute(text(_stmt))
