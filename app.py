@@ -1761,9 +1761,12 @@ def eliminar_empleado(empleado_id):
         return jsonify({'success': False}), 403
     empleado = db.session.get(Empleado, empleado_id)
     if empleado:
-        empleado.activo = False
+        # Dar de baja: desactivar empleado y eliminar su usuario de acceso
         if empleado.usuario:
-            empleado.usuario.activo = False
+            usuario = empleado.usuario
+            empleado.usuario_id = None
+            db.session.delete(usuario)
+        empleado.activo = False
         db.session.commit()
         return jsonify({'success': True})
     return jsonify({'success': False}), 404
@@ -1851,11 +1854,16 @@ def eliminar_usuario(usuario_id):
     if current_user.rol != 'admin':
         return jsonify({'success': False}), 403
     usuario = db.session.get(Usuario, usuario_id)
-    if usuario and usuario.rol != 'admin':
-        usuario.activo = False
-        db.session.commit()
-        return jsonify({'success': True})
-    return jsonify({'success': False}), 404
+    if not usuario or usuario.rol == 'admin':
+        return jsonify({'success': False, 'error': 'No se puede eliminar este usuario'}), 404
+    # si estaba asociado a un empleado, desvincular y dar de baja al empleado
+    emp = Empleado.query.filter_by(usuario_id=usuario.id).first()
+    if emp:
+        emp.usuario_id = None
+        emp.activo = False
+    db.session.delete(usuario)
+    db.session.commit()
+    return jsonify({'success': True})
 
 # ==================== CATEGORIAS Y PRODUCTOS ====================
 

@@ -143,7 +143,7 @@
                             <td><span class="badge badge-success">Activo</span></td>
                             <td>
                                 <button class="btn btn-outline btn-sm" onclick="editarEmpleado({{ emp.id }})">✏️</button>
-                                <button class="btn btn-danger btn-sm" onclick="eliminarEmpleado({{ emp.id }})">🗑️</button>
+                                <button class="btn btn-danger btn-sm" onclick="eliminarEmpleado({{ emp.id }})">Dar de baja</button>
                             </td>
                         </tr>
                         {% endfor %}
@@ -186,7 +186,7 @@
                             </td>
                             <td>
                                 <button class="btn btn-outline btn-sm" onclick="editarUsuario({{ u.id }})">✏️</button>
-                                <button class="btn btn-danger btn-sm" onclick="eliminarUsuario({{ u.id }})">🗑️</button>
+                                <button class="btn btn-danger btn-sm" onclick="eliminarUsuario({{ u.id }})">Dar de baja</button>
                                 <button class="btn btn-warning btn-sm" onclick="blanquearPassword({{ u.id }})">🔑 Blanquear</button>
                             </td>
                         </tr>
@@ -219,7 +219,7 @@
                     {% endfor %}
                 </select>
             </div>
-            <p class="text-muted font-sm">Contraseña por defecto: 123456 (debe cambiarla al ingresar)</p>
+            <p class="text-muted font-sm">Contraseña por defecto: <strong>123456</strong> (debe cambiarla al ingresar). Al blanquear una contraseña, vuelve a <strong>123456</strong>.</p>
         </div>
         <div class="modal-footer">
             <button class="btn btn-outline" onclick="closeModal('modalNuevoUsuario')">Cancelar</button>
@@ -414,12 +414,6 @@
                             <p class="text-muted" style="font-size:0.85rem;margin-bottom:10px">Lleva al portal para ver la carta y reservar.</p>
                             <div id="qrPortalContainer" style="margin:10px auto;min-height:120px;display:flex;align-items:center;justify-content:center;color:var(--text-muted)">Cargando QR...</div>
                             <button class="btn btn-success mt-10" onclick="descargarQRPortal()">Descargar QR</button>
-                        </div>
-                        <div style="text-align:center;flex:1;min-width:260px;max-width:420px">
-                            <h4 style="margin-bottom:8px">Ingreso / salida del personal</h4>
-                            <p class="text-muted" style="font-size:0.85rem;margin-bottom:10px">Para registrar asistencia del personal.</p>
-                            <div id="qrContainer" style="margin:10px auto;min-height:120px;display:flex;align-items:center;justify-content:center;color:var(--text-muted)">Cargando QR...</div>
-                            <button class="btn btn-success mt-10" onclick="descargarQR()">Descargar QR</button>
                         </div>
                     </div>
                 </div>
@@ -648,21 +642,31 @@ async function editarEmpleado(id) {
     } catch (e) { alert('Error cargando colaborador'); }
 }
 
+async function eliminarUsuario(id) {
+    if (!confirm('¿Dar de baja a este usuario? Se eliminará su acceso.')) return;
+    try {
+        const res = await fetch(`/api/usuario/${id}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (!data.success) { alert(data.error || 'No se pudo dar de baja el usuario'); return; }
+        location.reload();
+    } catch (e) { alert('Error de conexión'); }
+}
+
 async function eliminarEmpleado(id) {
-    if (!confirm('¿Eliminar este colaborador?')) return;
+    if (!confirm('¿Dar de baja a este colaborador? Se eliminará su usuario de acceso.')) return;
     try {
         const res = await fetch(`/api/empleado/${id}`, { method: 'DELETE' });
         const data = await res.json();
-        if (!data.success) { alert(data.error || 'No se pudo eliminar el colaborador'); return; }
+        if (!data.success) { alert(data.error || 'No se pudo dar de baja al colaborador'); return; }
         location.reload();
     } catch (e) { alert('Error de conexión'); }
 }
 
 async function blanquearPassword(id) {
-    if (!confirm('¿Blanquear contraseña? La nueva contraseña será 123456')) return;
+    if (!confirm('¿Blanquear contraseña? La nueva contraseña será 123456 (deberá cambiarla al ingresar).')) return;
     const res = await fetch(`/api/usuario/${id}/blanquear`, { method: 'POST' });
     const data = await res.json();
-    if (data.success) alert('Contraseña blanqueada a: 123456');
+    if (data.success) alert('Contraseña blanqueada. Contraseña por defecto: 123456.');
     else alert(data.error || 'No se pudo blanquear la contraseña');
 }
 
@@ -828,24 +832,13 @@ async function eliminarProducto(id) {
 }
 
 
-async function generarQR() {
-    try {
-        const res = await fetch('/api/qr-generar');
-        const data = await res.json();
-        document.getElementById('qrContainer').innerHTML = `<img src="${data.qr}" style="max-width:300px;border:1px solid var(--border);border-radius:12px;padding:10px;background:white">`;
-    } catch(e) { alert('Error generando QR'); }
-}
-
 async function generarQRPortal() {
-    const btn = document.getElementById('btnGenQrPortal');
-    if (btn) { btn.disabled = true; btn.dataset.originalHtml = btn.innerHTML; btn.innerHTML = '<span class="btn-loading-spinner"></span>'; }
     try {
         const res = await fetch('/api/qr-portal');
         const data = await res.json();
         if (!data.qr) throw new Error(data.error || 'No se pudo generar');
         document.getElementById('qrPortalContainer').innerHTML = `<img id="qrPortalImg" src="${data.qr}" style="max-width:320px;border:1px solid var(--border);border-radius:12px;padding:10px;background:white">`;
     } catch(e) { alert('Error generando QR del portal'); }
-    finally { if (btn) { btn.disabled = false; btn.innerHTML = btn.dataset.originalHtml || 'Generar QR del portal'; } }
 }
 
 function descargarQRPortal() {
@@ -854,15 +847,6 @@ function descargarQRPortal() {
     const a = document.createElement('a');
     a.href = img.src;
     a.download = 'qr_portal_time_for_events.png';
-    a.click();
-}
-
-async function descargarQR() {
-    const img = document.querySelector('#qrContainer img');
-    if (!img) { alert('Primero genera el QR'); return; }
-    const a = document.createElement('a');
-    a.href = img.src;
-    a.download = 'qr_ingreso_salida.png';
     a.click();
 }
 
@@ -1231,7 +1215,10 @@ document.querySelectorAll('.mesa-element').forEach(el => {
 });
 
 
-generarQR();
-generarQRPortal();
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function(){ if (document.getElementById('qrPortalContainer')) generarQRPortal(); });
+} else {
+    if (document.getElementById('qrPortalContainer')) generarQRPortal();
+}
 </script>
 {% endblock %}
