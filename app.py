@@ -1086,20 +1086,19 @@ def descargar_carta_pdf():
     categorias = CategoriaProducto.query.filter_by(sucursal_id=(sucursal.id if sucursal else 1), activa=True).order_by(CategoriaProducto.orden, CategoriaProducto.nombre).all()
 
     buffer = io.BytesIO()
-    page_bg = colors.HexColor('#D6C6B5')      # fondo cálido, más oscuro (en línea con portal)
-    header_bg = colors.HexColor('#C3A98F')    # encabezado tipo portal
+    page_bg = colors.HexColor('#C3A98F')      # un solo color (oscuro, estilo portal)
     ink = colors.HexColor('#3A2418')
-    ink_soft = colors.HexColor('#6A4E3D')
-    accent = colors.HexColor('#7A4A2E')
+    ink_soft = colors.HexColor('#5A3E2E')
+    accent = colors.HexColor('#6F432C')
+    line = colors.HexColor('#A98974')
 
     doc = SimpleDocTemplate(buffer, pagesize=A4, topMargin=2.0*cm, bottomMargin=1.7*cm, leftMargin=1.8*cm, rightMargin=1.8*cm)
     styles = getSampleStyleSheet()
-    styles.add(ParagraphStyle(name='CartaTitle', parent=styles['Title'], fontSize=22, leading=26, alignment=TA_CENTER, textColor=ink, spaceAfter=4))
-    styles.add(ParagraphStyle(name='CartaSub', parent=styles['Normal'], fontSize=9.5, leading=12, alignment=TA_CENTER, textColor=ink_soft, spaceAfter=0))
     styles.add(ParagraphStyle(name='CatName', parent=styles['Heading2'], fontSize=13, leading=16, textColor=accent, spaceBefore=2, spaceAfter=4, fontName='Helvetica-Bold'))
     styles.add(ParagraphStyle(name='ProdName', parent=styles['Normal'], fontSize=10.5, leading=13, textColor=ink, fontName='Helvetica'))
     styles.add(ParagraphStyle(name='ProdDesc', parent=styles['Normal'], fontSize=8.8, leading=11, textColor=ink_soft))
     styles.add(ParagraphStyle(name='ProdPrice', parent=styles['Normal'], fontSize=10.5, leading=13, alignment=2, textColor=ink, fontName='Helvetica-Bold'))
+    styles.add(ParagraphStyle(name='CartaEmpty', parent=styles['Normal'], fontSize=10, leading=13, alignment=TA_CENTER, textColor=ink_soft, spaceAfter=0))
 
     elements = []
 
@@ -1111,21 +1110,12 @@ def descargar_carta_pdf():
                 logo = Image(logo_path, width=4.48*cm, height=2.8*cm)  # +60% ancho, mismo alto
                 logo.hAlign = 'CENTER'
                 elements.append(logo)
-                elements.append(Spacer(1, 0.25*cm))
+                elements.append(Spacer(1, 0.35*cm))
             except Exception:
                 pass
 
-    detalles = []
-    if sucursal and getattr(sucursal, 'direccion', None):
-        detalles.append(html_escape(str(sucursal.direccion)))
-    if sucursal and getattr(sucursal, 'telefono', None):
-        detalles.append(f"Tel: {html_escape(str(sucursal.telefono))}")
-    if detalles:
-        elements.append(Paragraph(' · '.join(detalles), styles['CartaSub']))
-        elements.append(Spacer(1, 0.18*cm))
-
     elements.append(Table([['']], colWidths=[doc.width], style=TableStyle([
-        ('LINEBELOW', (0,0), (-1,-1), 1.1, colors.HexColor('#A98974')),
+        ('LINEBELOW', (0,0), (-1,-1), 1.0, line),
         ('TOPPADDING', (0,0), (-1,-1), 0),
         ('BOTTOMPADDING', (0,0), (-1,-1), 6),
     ])))
@@ -1140,7 +1130,7 @@ def descargar_carta_pdf():
         cat_name = html_escape(str(cat.nombre or 'Categoría')).upper()
         elements.append(Paragraph(cat_name, styles['CatName']))
         elements.append(Table([['']], colWidths=[doc.width], style=TableStyle([
-            ('LINEBELOW', (0,0), (-1,-1), 0.8, colors.HexColor('#BFA68F')),
+            ('LINEBELOW', (0,0), (-1,-1), 0.7, line),
             ('TOPPADDING', (0,0), (-1,-1), 0),
             ('BOTTOMPADDING', (0,0), (-1,-1), 4),
         ])))
@@ -1160,34 +1150,25 @@ def descargar_carta_pdf():
         table.setStyle(TableStyle([
             ('VALIGN', (0,0), (-1,-1), 'TOP'),
             ('ALIGN', (1,0), (1,-1), 'RIGHT'),
-            ('LEFTPADDING', (0,0), (-1,-1), 3),
-            ('RIGHTPADDING', (0,0), (-1,-1), 3),
+            ('LEFTPADDING', (0,0), (-1,-1), 2),
+            ('RIGHTPADDING', (0,0), (-1,-1), 2),
             ('TOPPADDING', (0,0), (-1,-1), 6),
             ('BOTTOMPADDING', (0,0), (-1,-1), 6),
-            ('LINEBELOW', (0,0), (-1,-2), 0.25, colors.HexColor('#CBB9A7')),
-            ('ROWBACKGROUNDS', (0,0), (-1,-1), [colors.HexColor('#DCCFC1'), colors.HexColor('#D6C8B8')]),
+            ('LINEBELOW', (0,0), (-1,-2), 0.25, line),
         ]))
         elements.append(table)
         elements.append(Spacer(1, 0.25*cm))
 
     if not hay_productos:
         elements.append(Spacer(1, 1*cm))
-        elements.append(Paragraph('No hay productos cargados en la carta por el momento.', styles['CartaSub']))
+        elements.append(Paragraph('No hay productos cargados en la carta por el momento.', styles['CartaEmpty']))
 
     def _decorate(canvas, doc_obj):
         canvas.saveState()
         w, h = A4
-        # fondo general
         canvas.setFillColor(page_bg)
         canvas.rect(0, 0, w, h, stroke=0, fill=1)
-        # franja superior estilo portal
-        canvas.setFillColor(header_bg)
-        canvas.rect(0, h - 2.4*cm, w, 2.4*cm, stroke=0, fill=1)
-        # línea sutil bajo franja
-        canvas.setStrokeColor(colors.HexColor('#A98974'))
-        canvas.setLineWidth(0.8)
-        canvas.line(1.8*cm, h - 2.4*cm, w - 1.8*cm, h - 2.4*cm)
-        # pie de página
+        # pie de página sutil
         canvas.setFont('Helvetica', 8)
         canvas.setFillColor(colors.HexColor('#7A6558'))
         canvas.drawCentredString(w / 2, 1.0*cm, f"Página {doc_obj.page}")
