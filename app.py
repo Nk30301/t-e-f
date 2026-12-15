@@ -1108,7 +1108,7 @@ def descargar_carta_pdf():
         logo_path = os.path.join(app.config['UPLOAD_FOLDER'], sucursal.logo)
         if os.path.exists(logo_path):
             try:
-                logo = Image(logo_path, width=4.48*cm, height=2.8*cm)  # +60% ancho, mismo alto
+                logo = Image(logo_path, width=5.38*cm, height=2.8*cm)  # más ancho, misma altura
                 logo.hAlign = 'CENTER'
                 elements.append(Spacer(1, 0.05*cm))
                 elements.append(logo)
@@ -1157,14 +1157,15 @@ def descargar_carta_pdf():
             precio = f"$ {precio_val:,.0f}".replace(',', '.')
             rows.append([name_cell, Paragraph(precio, styles['ProdPrice'])])
 
-        table = Table(rows, colWidths=[doc.width - 3.0*cm, 3.0*cm])
+        table = Table(rows, colWidths=[doc.width - 3.2*cm, 3.2*cm])
         ts = [
             ('VALIGN', (0,0), (-1,-1), 'TOP'),
             ('ALIGN', (1,0), (1,-1), 'RIGHT'),
-            ('LEFTPADDING', (0,0), (-1,-1), 0),
-            ('RIGHTPADDING', (0,0), (-1,-1), 0),
+            ('LEFTPADDING', (0,0), (-1,-1), 6),
+            ('RIGHTPADDING', (0,0), (-1,-1), 6),
             ('TOPPADDING', (0,0), (-1,-1), 7),
             ('BOTTOMPADDING', (0,0), (-1,-1), 7),
+            ('ROWBACKGROUNDS', (0,0), (-1,-1), [colors.HexColor('#DCCEBE'), colors.HexColor('#EDE3D8')]),
         ]
         if len(rows) > 1:
             ts.append(('LINEBELOW', (0,0), (-1,-2), 0.25, line_soft))
